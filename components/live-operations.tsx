@@ -4200,7 +4200,7 @@ function InstallerReport({ j, save, reload, isInstaller }: any) {
     setDraftMessage("");
     const run = async () => {
       const current = stateRef.current;
-      await liveApi("/api/installer/report-draft", {
+      const result = await liveApi("/api/installer/report-draft", {
         jobId: j.id,
         certificateOnly,
         data: {
@@ -4213,6 +4213,14 @@ function InstallerReport({ j, save, reload, isInstaller }: any) {
             : acceptedCertificate.current,
         },
       });
+      const rejected = result.rejectedPhotos || [];
+      if (rejected.length) {
+        const keys = new Set(rejected.map((photo: any) => photo.key));
+        const retained = stateRef.current.attachments.filter(photo => !keys.has(photo.key));
+        stateRef.current.attachments = retained;
+        setAttachments(retained);
+        setError("Replace photos the draft could not verify: " + rejected.map((photo: any) => photo.name).join(", "));
+      }
     };
     const pending = draftQueue.current.then(run, run);
     draftQueue.current = pending.catch(() => {});
@@ -4229,7 +4237,7 @@ function InstallerReport({ j, save, reload, isInstaller }: any) {
     if (!files.length) return;
     setUploadCount(n=>n+files.length);setError("");
     let savedAny = false;
-    await Promise.all(files.map(async file=>{try{const attachment=await uploadAttachment(j.id,kind,file);savedAny=true;setAttachments(old=>{const next=[...( ["issue","photos"].includes(kind)?old:old.filter(v=>v.kind!==kind)),attachment];stateRef.current.attachments=next;return next;});await persistDraft({},false);}catch(e){setError(previous=>previous + (previous?"\n":"") + file.name + ": " + (e as Error).message);}finally{setUploadCount(n=>n-1);}}));
+    await Promise.all(files.map(async file=>{try{const attachment=await uploadAttachment(j.id,kind,file);savedAny=true;const old=stateRef.current.attachments;const next=[...(["issue","photos"].includes(kind)?old:old.filter(v=>v.kind!==kind)),attachment];stateRef.current.attachments=next;setAttachments(next);await persistDraft({},false);}catch(e){setError(previous=>previous + (previous?"\n":"") + file.name + ": " + (e as Error).message);}finally{setUploadCount(n=>n-1);}}));
     if (savedAny) await reload();
   };
   return (

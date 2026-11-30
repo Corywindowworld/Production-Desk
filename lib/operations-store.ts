@@ -571,24 +571,23 @@ export async function saveReportDraft(m: Member, input: any) {
         `Complete the digital ${expectedType.toLowerCase()} certificate.`,
         400,
       );
+    const rejectedPhotos: typeof draft.attachments = [];
     for (const a of draft.attachments || []) {
       const file = await tx
         .prepare("SELECT * FROM attachment_uploads WHERE key=? AND status='ready'")
         .bind(a.key)
         .first();
-      assert(
+      if (!(
         a.key.startsWith(`jobs/${j.id}/${a.kind}/`) &&
           file?.job_id === j.id &&
           file?.kind === a.kind &&
-          file?.member_id === m.id,
-        "An uploaded draft photo is missing.",
-        400,
-      );
+          file?.member_id === m.id
+      )) rejectedPhotos.push(a);
     }
     o.reportDraft = {
       ...draft,
       // Sign-off can precede photos and does not replace saved uploads.
-      attachments: certificateOnly ? (o.reportDraft?.attachments || []) : draft.attachments,
+      attachments: certificateOnly ? (o.reportDraft?.attachments || []) : (draft.attachments || []).filter(a => !rejectedPhotos.includes(a)),
       savedAt: at,
       savedBy: m.id,
       savedByName: m.name,
@@ -598,7 +597,7 @@ export async function saveReportDraft(m: Member, input: any) {
       .prepare("UPDATE jobs SET payload=?,version=version+1,updated=? WHERE id=?")
       .bind(JSON.stringify(j), at, j.id)
       .run();
-    return { draft: o.reportDraft, version: Number(row.version) + 1 };
+    return { draft: o.reportDraft, rejectedPhotos, version: Number(row.version) + 1 };
   });
 }
 // All job changes lock the row and compare versions inside one transaction. Side effects are queued with the change.
@@ -2187,7 +2186,7 @@ export async function operation(m: Member, input: any) {
             file?.job_id === j.id &&
             file?.kind === a.kind &&
             file?.member_id === m.id,
-          "An uploaded attachment is missing.",
+          `An uploaded attachment is missing. Replace ${a.name} in the ${a.kind} photo slot and try again.`,
           400,
         );
         if (a.kind === "check") {

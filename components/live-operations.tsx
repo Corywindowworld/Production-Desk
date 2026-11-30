@@ -4193,7 +4193,7 @@ function InstallerReport({ j, save, reload, isInstaller }: any) {
     setMeasurementSurvey(rating);
     stateRef.current.measurementSurvey = rating;
   };
-  const persistDraft = async (changes: Record<string, any> = {}, refresh = true) => {
+  const persistDraft = async (changes: Record<string, any> = {}, refresh = true, certificateOnly = false) => {
     Object.assign(stateRef.current, changes);
     draftSaveCount.current += 1;
     setDraftSaving(true);
@@ -4202,6 +4202,7 @@ function InstallerReport({ j, save, reload, isInstaller }: any) {
       const current = stateRef.current;
       await liveApi("/api/installer/report-draft", {
         jobId: j.id,
+        certificateOnly,
         data: {
           ...current,
           // Only an accepted customer sign-off is durable. While the customer
@@ -4311,7 +4312,7 @@ function InstallerReport({ j, save, reload, isInstaller }: any) {
             setCertificate(accepted);
             acceptedCertificate.current=accepted;
             stateRef.current.certificate=accepted;
-            await persistDraft({certificate:accepted});
+            await persistDraft({certificate:accepted}, true, true);
           }}
         />
         <Input

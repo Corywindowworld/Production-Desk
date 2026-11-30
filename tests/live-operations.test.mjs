@@ -1775,6 +1775,13 @@ test("signed certificates and partial photos persist as a resumable completion d
     .operations.reportDraft;
   assert.equal(restored.certificate.customerSignatureDataUrl, signature);
   assert.equal(restored.attachments[0].key, front.key);
+  const stalePhoto = {...front, key: `jobs/${j.id}/front/${crypto.randomUUID()}`};
+  const signedAgain = {...signed, homeownerName: "Updated Customer"};
+  const signOff = {jobId:j.id, data:{...restored, certificate:signedAgain, attachments:[stalePhoto]}};
+  await assert.rejects(() => saveReportDraft(installer, signOff), /uploaded draft photo is missing/);
+  const {draft} = await saveReportDraft(installer, {...signOff, certificateOnly:true});
+  assert.equal(draft.certificate.homeownerName, "Updated Customer");
+  assert.deepEqual(draft.attachments, restored.attachments);
   assert.equal(restored.notes, "Returning for the remaining photos");
   assert.ok(restored.savedAt);
   await assert.rejects(

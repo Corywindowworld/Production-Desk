@@ -543,7 +543,8 @@ export async function operationsData(
 // or the customer signature was saved a moment earlier.
 export async function saveReportDraft(m: Member, input: any) {
   if (m.role === "warehouse") throw new ApiError(403, "Use the Warehouse workspace.");
-  const draft = parse(reportDraftSchema, input.data),
+  const certificateOnly = input.certificateOnly === true;
+  const draft = parse(reportDraftSchema, certificateOnly ? {...input.data, attachments: []} : input.data),
     db = database(),
     at = new Date().toISOString();
   return db.transaction(async (tx) => {
@@ -563,6 +564,7 @@ export async function saveReportDraft(m: Member, input: any) {
     const expectedType = j.stage === "SVC" ? "Service" : draft.status;
     assert(!draft.omitLabor || j.stage === "SVC", "Labor can only be omitted for service work.", 400);
     assert(!draft.omitLabor || !(o.laborSheets || []).some((s:any) => s.status === "Submitted"), "Return the submitted labor sheet before omitting labor.", 409);
+    if (certificateOnly) assert(draft.certificate?.confirmed, "Accept the certificate before saving sign-off.", 400);
     if (draft.certificate)
       assert(
         draft.certificate.type === expectedType,
@@ -585,6 +587,8 @@ export async function saveReportDraft(m: Member, input: any) {
     }
     o.reportDraft = {
       ...draft,
+      // Sign-off can precede photos and does not replace saved uploads.
+      attachments: certificateOnly ? (o.reportDraft?.attachments || []) : draft.attachments,
       savedAt: at,
       savedBy: m.id,
       savedByName: m.name,

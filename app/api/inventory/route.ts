@@ -1,0 +1,92 @@
+import { z } from 'zod';
+import { database } from '@/db/raw';
+import { apiError, ApiError, sameOrigin } from '@/lib/access';
+import { inventoryAdmin } from '@/lib/inventory/access';
+import trim from '@/lib/inventory/trim.json';
+
+const responseHeaders = { 'Cache-Control': 'private, no-store' };
+const checkout = z.object({
+  id: z.string().uuid(),
+  installerId: z.string().min(1).max(100),
+  paymentMethod: z.enum(['Cash', 'Check', 'Card', 'Other']),
+  reference: z.string().trim().max(100),
+  lines: z.array(z.object({
+    stock: z.string().min(1).max(100),
+    quantity: z.number().int().min(1).max(100000),
+    unitPriceCents: z.number().int().min(1).max(100000),
+  }).strict()).min(1).max(54),
+}).strict();
+
+function failure(error: unknown) {
+  if (error instanceof z.ZodError || error instanceof SyntaxError) {
+    return Response.json({ error: 'Check the installer, quantities, unit prices, and payment details.' }, { status: 400 });
+  }
+  if ((error as { code?: string })?.code === '42P01') {
+    return Response.json({ error: 'Set up the trim checkout database to start recording receipts.', setupRequired: true }, { status: 503 });
+  }
+  return apiError(error);
+}
+
+export async function GET(request: Request) {
+  try {
+    await inventoryAdmin(request);
+    const db = database();
+    const installers = await db.prepare("SELECT id, name FROM members WHERE role='installer' AND active=1 ORDER BY name, id").all();
+    const receipts = await db.prepare('SELECT receipt_number::text, created_at, payload FROM production.inventory_trim_checkouts ORDER BY receipt_number DESC').all();
+    return Response.json({ installers: installers.results, receipts: receipts.results }, { headers: responseHeaders });
+  } catch (error) {
+    return failure(error);
+  }
+}
+
+export async function POST(request: Request) {
+  try {
+    sameOrigin(request);
+    const admin = await inventoryAdmin(request);
+    const text = await request.text();
+    if (text.length > 20000) throw new ApiError(413, 'Checkout is too large.');
+    const input = checkout.parse(JSON.parse(text));
+    if (new Set(input.lines.map(line => line.stock)).size !== input.lines.length) {
+      throw new ApiError(400, 'Combine quantities for duplicate trim items.');
+    }
+
+    const lines = input.lines.map(line => {
+      const item = trim.find(item => item.stock === line.stock);
+      if (!item) throw new ApiError(400, 'Choose a valid trim stock number.');
+      return { ...line, description: item.name, totalCents: line.quantity * line.unitPriceCents };
+    });
+    const totalCents = lines.reduce((total, line) => total + line.totalCents, 0);
+
+    const receipt = await database().transaction(async tx => {
+      await tx.prepare('SELECT pg_advisory_xact_lock(620261215, hashtext(?))').bind(input.id).first();
+      const prior = await tx.prepare('SELECT receipt_number::text, created_at, created_by, payload FROM production.inventory_trim_checkouts WHERE id=?').bind(input.id).first();
+      if (prior) {
+        const data = prior.payload;
+        const matchingLines = data.lines.length === lines.length && lines.every((line, index) =>
+          data.lines[index].stock === line.stock && data.lines[index].quantity === line.quantity &&
+          data.lines[index].unitPriceCents === line.unitPriceCents);
+        if (prior.created_by !== admin.id || data.installerId !== input.installerId ||
+            data.paymentMethod !== input.paymentMethod || data.reference !== input.reference || !matchingLines) {
+          throw new ApiError(409, 'This checkout was already saved. Review receipt history before recording another payment.');
+        }
+        return { receipt_number: prior.receipt_number, created_at: prior.created_at, payload: data };
+      }
+      const installer = await tx.prepare("SELECT name FROM members WHERE id=? AND active=1 AND role='installer' FOR SHARE").bind(input.installerId).first();
+      if (!installer) throw new ApiError(400, 'Choose an active installer.');
+      const payload = {
+        installerId: input.installerId,
+        installerName: installer.name,
+        issuedBy: admin.name,
+        paymentMethod: input.paymentMethod,
+        reference: input.reference,
+        lines,
+        totalCents,
+      };
+      return tx.prepare('INSERT INTO production.inventory_trim_checkouts (id, created_by, payload) VALUES (?, ?, ?::jsonb) RETURNING receipt_number::text, created_at, payload')
+        .bind(input.id, admin.id, JSON.stringify(payload)).first();
+    });
+    return Response.json({ receipt }, { headers: responseHeaders });
+  } catch (error) {
+    return failure(error);
+  }
+}

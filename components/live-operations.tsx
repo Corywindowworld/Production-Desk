@@ -11,7 +11,6 @@ import {ApprovedLaborSheets} from './approved-labor-sheets';
 import {openInAppDocument} from '@/lib/in-app-print';
 import {BonusPlanner} from "./bonus-planner";
 import {CompletionBatches} from './completion-batches';
-import Warehouse from './warehouse';
 import { printJobCertificate } from "@/lib/print-job-certificate";
 import {CustomerAddress} from "./address-input";
 import {RoutePlanner} from "./routing/route-planner";
@@ -37,6 +36,7 @@ import {
   LayoutDashboard,
   CalendarDays,
   FolderOpen,
+  Package,
   ClipboardCheck,
   MapPin,
   Star,
@@ -310,9 +310,9 @@ export default function LiveOperations() {
       setData(d);
       setTab((prev) =>
         d.me.role === "installer" &&
-        !["Overview", "Schedule", "Warehouse", "Settings"].includes(prev)
+        !["Overview", "Schedule", "Settings"].includes(prev)
           ? "Overview"
-          : prev === "Connections" && d.me.role !== "admin"
+          : ["Connections", "Inventory"].includes(prev) && d.me.role !== "admin"
             ? "Overview"
             : prev,
       );
@@ -350,7 +350,7 @@ export default function LiveOperations() {
         "Quality",
         "Installers",
         "Connections",
-        "Warehouse",
+        "Inventory",
         "Settings",
       ].includes(initial || "")
     )
@@ -425,8 +425,7 @@ export default function LiveOperations() {
           ["Installers", UsersRound],
         ]
       : []),
-    ...(me.role === "admin" ? [["Connections", Plug]] : []),
-    ["Warehouse", FolderOpen],
+    ...(me.role === "admin" ? [["Inventory", Package], ["Connections", Plug]] : []),
     ["Settings", Settings],
   ];
   const approvals = jobs.filter(
@@ -718,7 +717,13 @@ export default function LiveOperations() {
               )}
             </>
           )}
-          {tab === "Warehouse" && <Warehouse/>}
+          {tab === "Inventory" && me.role === "admin" && (
+            <iframe
+              title="Tampa Inventory Beta"
+              src="/inventory/workspace"
+              style={{ display: "block", width: "100%", height: "calc(100dvh - 9rem)", minHeight: 480, border: 0 }}
+            />
+          )}
           {tab === "Map" && <MapDashboard />}
           {tab === "Schedule" && (
             <Calendar

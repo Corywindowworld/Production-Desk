@@ -1,3 +1,4 @@
+import {decodeInventoryReceiptPayload} from '@/lib/inventory/receipt-payload';
 import {database} from '@/db/raw';
 import {apiError, ApiError} from '@/lib/access';
 import {inventoryAdmin} from '@/lib/inventory/access';
@@ -12,6 +13,7 @@ export async function GET(request: Request) {
     const receipt = await database().prepare('SELECT receipt_number::text, created_at, payload FROM production.inventory_trim_checkouts WHERE receipt_number=?')
       .bind(number).first();
     if (!receipt) throw new ApiError(404, 'Receipt not found.');
+    receipt.payload = decodeInventoryReceiptPayload(receipt.payload);
     const headers = {'Cache-Control':'private, no-store', 'X-Content-Type-Options':'nosniff'};
     if (params.get('format') === 'pdf') {
       return new Response(Buffer.from(await materialReceiptPdf(receipt)), {headers:{

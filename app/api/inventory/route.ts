@@ -1,3 +1,4 @@
+import {decodeInventoryReceiptPayload} from '@/lib/inventory/receipt-payload';
 import { z } from 'zod';
 import { database } from '@/db/raw';
 import { apiError, ApiError, sameOrigin } from '@/lib/access';
@@ -33,7 +34,7 @@ export async function GET(request: Request) {
     const db = database();
     const installers = await db.prepare("SELECT id, name FROM members WHERE role='installer' AND active=1 ORDER BY name, id").all();
     const receipts = await db.prepare('SELECT receipt_number::text, created_at, payload FROM production.inventory_trim_checkouts ORDER BY receipt_number DESC').all();
-    return Response.json({ installers: installers.results, receipts: receipts.results }, { headers: responseHeaders });
+    return Response.json({ installers: installers.results, receipts: receipts.results.map(receipt => ({...receipt, payload:decodeInventoryReceiptPayload(receipt.payload)})) }, { headers: responseHeaders });
   } catch (error) {
     return failure(error);
   }
@@ -61,7 +62,7 @@ export async function POST(request: Request) {
       await tx.prepare('SELECT pg_advisory_xact_lock(620261215, hashtext(?))').bind(input.id).first();
       const prior = await tx.prepare('SELECT receipt_number::text, created_at, created_by, payload FROM production.inventory_trim_checkouts WHERE id=?').bind(input.id).first();
       if (prior) {
-        const data = prior.payload;
+        const data = decodeInventoryReceiptPayload(prior.payload);
         const matchingLines = data.lines.length === lines.length && lines.every((line, index) =>
           data.lines[index].stock === line.stock && data.lines[index].quantity === line.quantity &&
           data.lines[index].unitPriceCents === line.unitPriceCents);
@@ -82,10 +83,10 @@ export async function POST(request: Request) {
         lines,
         totalCents,
       };
-      return tx.prepare('INSERT INTO production.inventory_trim_checkouts (id, created_by, payload) VALUES (?, ?, ?::jsonb) RETURNING receipt_number::text, created_at, payload')
+      return tx.prepare('INSERT INTO production.inventory_trim_checkouts (id, created_by, payload) VALUES (?, ?, ?::text::jsonb) RETURNING receipt_number::text, created_at, payload')
         .bind(input.id, admin.id, JSON.stringify(payload)).first();
     });
-    return Response.json({ receipt }, { headers: responseHeaders });
+    return Response.json({ receipt:{...receipt, payload:decodeInventoryReceiptPayload(receipt.payload)} }, { headers: responseHeaders });
   } catch (error) {
     return failure(error);
   }

@@ -322,7 +322,7 @@ function rememberItemPrices() {
   itemPrices.clear();
   // Receipt history arrives newest first; keep the latest saved price for each stock item.
   for (const receipt of receiptList.values()) {
-    for (const line of receipt.payload.lines) {
+    for (const line of (Array.isArray(receipt.payload?.lines) ? receipt.payload.lines : [])) {
       if (!itemPrices.has(line.stock)) itemPrices.set(line.stock, line.unitPriceCents);
     }
   }

@@ -14,7 +14,7 @@ type Receipt = {
 export function materialReceiptHtml(receipt: Receipt) {
   const data = receipt.payload;
   return `<!doctype html><html><head><meta charset="utf-8"><title>Material Receipt ${esc(receipt.receipt_number)}</title>
-<style>@page{size:letter portrait;margin:.3in}*{box-sizing:border-box}html,body{margin:0;padding:0;background:#fff;color:#111;font:11pt Arial,sans-serif}.sheet{width:100%;max-width:8.5in;margin:0 auto;padding:.3in}.title{text-align:center;font-family:Georgia,serif;font-size:21pt;margin:0 0 5px}.subtitle{text-align:center;font-weight:bold;margin:0 0 16px}.logo{float:left;width:38px;height:38px;margin-right:10px}.top{clear:both;display:grid;grid-template-columns:1.25fr 1fr;gap:10px 14px;margin:14px 0 20px;font-size:12pt;line-height:1.35}.field{border-bottom:1px solid #111;padding:4px 0;overflow-wrap:anywhere;min-width:0}.prominent{font-size:14pt;font-weight:700}table{width:100%;border-collapse:collapse;table-layout:fixed}thead{display:table-header-group}th,td{border-bottom:1px solid #bbb;padding:7px 5px;vertical-align:top;text-align:left;overflow-wrap:anywhere}th{border-top:2px solid #222;border-bottom:1px solid #222}tr{break-inside:avoid}.number{text-align:right}.total{border-top:2px solid #222;margin-top:16px;padding-top:10px;text-align:right;font-size:14pt;font-weight:bold;break-inside:avoid}.small{font-size:10pt;color:#444;margin-top:20px}.footer{border-top:1px solid #555;padding-top:6px}@media print{.sheet{padding:0;max-width:none}html,body{width:100%}}</style></head><body><main class="sheet">
+<style>@page{size:letter portrait;margin:.65in}*{box-sizing:border-box}html,body{margin:0;padding:0;background:#fff;color:#111;font:11pt Arial,sans-serif}.sheet{width:100%;max-width:8.5in;margin:0 auto;padding:.3in}.title{text-align:center;font-family:Georgia,serif;font-size:21pt;margin:0 0 5px}.subtitle{text-align:center;font-weight:bold;margin:0 0 16px}.logo{float:left;width:38px;height:38px;margin-right:10px}.top{clear:both;display:grid;grid-template-columns:1.25fr 1fr;gap:10px 14px;margin:14px 0 20px;font-size:12pt;line-height:1.35}.field{border-bottom:1px solid #111;padding:4px 0;overflow-wrap:anywhere;min-width:0}.prominent{font-size:14pt;font-weight:700}table{width:100%;border-collapse:collapse;table-layout:fixed}thead{display:table-header-group}th,td{border-bottom:1px solid #bbb;padding:7px 5px;vertical-align:top;text-align:left;overflow-wrap:anywhere}th{border-top:2px solid #222;border-bottom:1px solid #222}tr{break-inside:avoid}.number{text-align:right}.total{border-top:2px solid #222;margin-top:16px;padding-top:10px;text-align:right;font-size:14pt;font-weight:bold;break-inside:avoid}.small{font-size:10pt;color:#444;margin-top:20px}.footer{border-top:1px solid #555;padding-top:6px}@media print{.sheet{width:100%;max-width:7.2in;padding:.2in;margin:0 auto}html,body{width:auto;overflow:visible}}</style></head><body><main class="sheet">
 <img class="logo" alt="Window World" src="data:image/png;base64,${certificateLogoPng}">
 <h1 class="title">Window World Material Receipt</h1><p class="subtitle">TAMPA BAY</p>
 <div class="top"><div class="field prominent">Installer: ${esc(data.installerName)}</div><div class="field prominent">Receipt #: ${esc(receipt.receipt_number)}</div><div class="field">Issued by: ${esc(data.issuedBy)}</div><div class="field">Date: ${esc(date(receipt.created_at))}</div></div>
@@ -30,8 +30,8 @@ export async function materialReceiptPdf(receipt: Receipt) {
   const serif = await pdf.embedFont(StandardFonts.TimesRomanBold);
   const logo = await pdf.embedPng(Buffer.from(certificateLogoPng,'base64'));
   const clean = (value: unknown) => String(value ?? '').replace(/[\r\n\t]/g,' ').replace(/[^\x20-\x7e]/g,' ');
-  let page = pdf.addPage([612,792]), y=768;
-  const left=24, right=588;
+  let page = pdf.addPage([612,792]), y=744;
+  const left=48, right=564;
   const text = (value: unknown,x:number,top:number,size=10,font=regular) => page.drawText(clean(value),{x,y:top-size,size,font,color:rgb(.05,.05,.05)});
   const wrap = (value: unknown,width:number,size=10) => {
     const output:string[]=[];let line='';
@@ -45,34 +45,34 @@ export async function materialReceiptPdf(receipt: Receipt) {
     output.push(line);return output;
   };
   const rule = (top:number) => page.drawLine({start:{x:left,y:top},end:{x:right,y:top},thickness:.6,color:rgb(.3,.3,.3)});
-  const footer = () => text('Production Desk - Material Receipt #'+receipt.receipt_number,left,30,9);
+  const footer = () => text('Production Desk - Material Receipt #'+receipt.receipt_number,left,56,9);
   const heading = () => {
-    page.drawImage(logo,{x:left,y:730,width:38,height:38});
+    page.drawImage(logo,{x:left,y:706,width:38,height:38});
     const title='Window World Material Receipt';
-    text(title,(612-serif.widthOfTextAtSize(title,21))/2,768,21,serif);
-    text('TAMPA BAY',268,740,10,bold);
-    y=704;
+    text(title,(612-serif.widthOfTextAtSize(title,21))/2,744,21,serif);
+    text('TAMPA BAY',268,716,10,bold);
+    y=680;
     for (const [label,value] of [['Installer',receipt.payload.installerName],['Receipt #',receipt.receipt_number],['Issued by',receipt.payload.issuedBy],['Date',date(receipt.created_at)]]) {
-      for (const line of wrap(label+': '+value,560,11)) {text(line,left,y,11);y-=15;}
+      for (const line of wrap(label+': '+value,516,11)) {text(line,left,y,11);y-=15;}
     }
     y-=12;rule(y);
     const labels=['Stock #','Material','Qty','Unit price','Amount'];
-    [24,150,380,436,520].forEach((x,i)=>text(labels[i],x,y-6,10,bold));
+    [48,162,366,410,500].forEach((x,i)=>text(labels[i],x,y-6,10,bold));
     y-=28;rule(y);
   };
   const next = () => {footer();page=pdf.addPage([612,792]);heading();};
   heading();
   for (const line of receipt.payload.lines) {
-    const stocks=wrap(line.stock,116), names=wrap(line.description,214);
+    const stocks=wrap(line.stock,104), names=wrap(line.description,186);
     const height=Math.max(stocks.length,names.length)*13+14;
-    if (y-height<55) next();
-    stocks.forEach((s,i)=>text(s,24,y-6-i*13));
-    names.forEach((s,i)=>text(s,150,y-6-i*13));
-    for (const [value,end] of [[String(line.quantity),410],[money(line.unitPriceCents),505],[money(line.totalCents),588]] as const)
+    if (y-height<80) next();
+    stocks.forEach((s,i)=>text(s,48,y-6-i*13));
+    names.forEach((s,i)=>text(s,162,y-6-i*13));
+    for (const [value,end] of [[String(line.quantity),390],[money(line.unitPriceCents),480],[money(line.totalCents),564]] as const)
       text(value,end-regular.widthOfTextAtSize(value,10),y-6);
     y-=height;rule(y);
   }
-  if (y<100) next();
+  if (y<115) next();
   y-=20;const total='Total: '+money(receipt.payload.totalCents);
   text(total,right-bold.widthOfTextAtSize(total,14),y,14,bold);
   footer();

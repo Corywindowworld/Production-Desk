@@ -42,7 +42,7 @@ select{font:inherit;border:1px solid #aabdd1;border-radius:7px;padding:9px;min-w
 <section id="trim-checkout" hidden>
 <div class="card">
 <h2>Installer Material Checkout</h2>
-<p>Record materials issued to an installer and create an itemized receipt. Each item remembers its last saved checkout price.</p>
+<p>Record materials issued to an installer and create an itemized receipt. Each item remembers its last saved checkout price. Enter a negative quantity for materials returned to inventory.</p>
 <p id="checkout-status" role="status"></p>
 <button id="retry-checkout" hidden>Retry</button>
 <button id="setup-checkout" hidden>Set up trim checkout</button>
@@ -371,7 +371,8 @@ function addCheckoutLine() {
   const quantity = element('input');
   quantity.type = 'number';
   quantity.required = true;
-  quantity.min = '1';
+  quantity.min = '-100000';
+  quantity.oninput = () => quantity.setCustomValidity(Number(quantity.value) === 0 ? 'Enter a quantity other than zero.' : '');
   quantity.max = '100000';
   quantity.value = '1';
   field(row, 'Quantity', quantity);
@@ -411,7 +412,7 @@ function showReceipt(receipt) {
   const printArea = byId('receipt');
   printArea.replaceChildren(
     element('h2', 'Window World · Material Receipt'),
-    element('p', 'Tampa · Receipt #' + receipt.receipt_number),
+    element('p', 'Tampa'),
     element('p', new Date(receipt.created_at).toLocaleString('en-US', {timeZone:'America/New_York'})),
     element('p', 'Installer: ' + data.installerName),
     element('p', 'Issued by: ' + data.issuedBy),

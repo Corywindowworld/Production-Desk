@@ -6,13 +6,13 @@ const receiptPayload = z.object({
   issuedBy:z.string(),
   paymentMethod:z.string().default(''),
   reference:z.string().default(''),
-  totalCents:z.number().int().nonnegative(),
+  totalCents:z.number().int(),
   lines:z.array(z.object({
     stock:z.string(),
     description:z.string(),
-    quantity:z.number().int().positive(),
+    quantity:z.number().int().refine(quantity => quantity !== 0),
     unitPriceCents:z.number().int().positive(),
-    totalCents:z.number().int().nonnegative(),
+    totalCents:z.number().int(),
   }).passthrough()),
 }).passthrough();
 

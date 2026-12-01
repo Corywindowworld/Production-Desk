@@ -17,7 +17,7 @@ export function materialReceiptHtml(receipt: Receipt) {
 <style>@page{size:letter portrait;margin:.65in}*{box-sizing:border-box}html,body{margin:0;padding:0;background:#fff;color:#111;font:11pt Arial,sans-serif}.sheet{width:100%;max-width:8.5in;margin:0 auto;padding:.3in}.title{text-align:center;font-family:Georgia,serif;font-size:21pt;margin:0 0 5px}.subtitle{text-align:center;font-weight:bold;margin:0 0 16px}.logo{float:left;width:38px;height:38px;margin-right:10px}.top{clear:both;display:grid;grid-template-columns:1.25fr 1fr;gap:10px 14px;margin:14px 0 20px;font-size:12pt;line-height:1.35}.field{border-bottom:1px solid #111;padding:4px 0;overflow-wrap:anywhere;min-width:0}.prominent{font-size:14pt;font-weight:700}table{width:100%;border-collapse:collapse;table-layout:fixed}thead{display:table-header-group}th,td{border-bottom:1px solid #bbb;padding:7px 5px;vertical-align:top;text-align:left;overflow-wrap:anywhere}th{border-top:2px solid #222;border-bottom:1px solid #222}tr{break-inside:avoid}.number{text-align:right}.total{border-top:2px solid #222;margin-top:16px;padding-top:10px;text-align:right;font-size:14pt;font-weight:bold;break-inside:avoid}.small{font-size:10pt;color:#444;margin-top:20px}.footer{border-top:1px solid #555;padding-top:6px}@media print{.sheet{width:100%;max-width:7.2in;padding:.2in;margin:0 auto}html,body{width:auto;overflow:visible}}</style></head><body><main class="sheet">
 <img class="logo" alt="Window World" src="data:image/png;base64,${certificateLogoPng}">
 <h1 class="title">Window World Material Receipt</h1><p class="subtitle">TAMPA BAY</p>
-<div class="top"><div class="field prominent">Installer: ${esc(data.installerName)}</div><div class="field prominent">Receipt #: ${esc(receipt.receipt_number)}</div><div class="field">Issued by: ${esc(data.issuedBy)}</div><div class="field">Date: ${esc(date(receipt.created_at))}</div></div>
+<div class="top"><div class="field prominent">Installer: ${esc(data.installerName)}</div><div class="field">Issued by: ${esc(data.issuedBy)}</div><div class="field">Date: ${esc(date(receipt.created_at))}</div></div>
 <table><colgroup><col style="width:22%"><col style="width:36%"><col style="width:10%"><col style="width:16%"><col style="width:16%"></colgroup><thead><tr><th>Stock #</th><th>Material</th><th class="number">Qty</th><th class="number">Unit price</th><th class="number">Amount</th></tr></thead><tbody>
 ${data.lines.map(line=>`<tr><td>${esc(line.stock)}</td><td>${esc(line.description)}</td><td class="number">${esc(line.quantity)}</td><td class="number">${money(line.unitPriceCents)}</td><td class="number">${money(line.totalCents)}</td></tr>`).join('')}
 </tbody></table><p class="total">Total: ${money(data.totalCents)}</p><p class="small footer">Production Desk &middot; Material checkout receipt &middot; Record #${esc(receipt.receipt_number)}</p></main></body></html>`;
@@ -52,7 +52,7 @@ export async function materialReceiptPdf(receipt: Receipt) {
     text(title,(612-serif.widthOfTextAtSize(title,21))/2,744,21,serif);
     text('TAMPA BAY',268,716,10,bold);
     y=680;
-    for (const [label,value] of [['Installer',receipt.payload.installerName],['Receipt #',receipt.receipt_number],['Issued by',receipt.payload.issuedBy],['Date',date(receipt.created_at)]]) {
+    for (const [label,value] of [['Installer',receipt.payload.installerName],['Issued by',receipt.payload.issuedBy],['Date',date(receipt.created_at)]]) {
       for (const line of wrap(label+': '+value,516,11)) {text(line,left,y,11);y-=15;}
     }
     y-=12;rule(y);

@@ -46,7 +46,7 @@ for (const retry of [false,true]) test(retry?'retries decode existing receipts a
   const db={transaction:async fn=>fn(db),prepare:sql=>({bind(...args){return {first:async()=>{
     if(sql.includes('WHERE id=?') && sql.includes('inventory_trim_checkouts'))return retry?{...receipt,created_by:admin.id}:null;
     if(sql.includes('SELECT name FROM members'))return {name:payload.installerName};
-    if(sql.startsWith('INSERT')){assert.ok(sql.includes('?::text::jsonb'));assert.deepEqual(JSON.parse(args[2]),payload);inserted=true;return receipt;}
+    if(sql.startsWith('INSERT')){assert.ok(sql.includes('?::text::jsonb'));assert.deepEqual(JSON.parse(args[2]),{...payload,lines:payload.lines.map(line=>({...line,inventoryQuantityChange:-line.quantity}))});inserted=true;return receipt;}
     return null;
   }};},first:async()=>null})};
   const response=await api(db).POST(new Request('https://example.test/api/inventory',{method:'POST',body:JSON.stringify({id:'eab6e988-cab5-48d4-92bf-1af93fd0e097',installerId:payload.installerId,lines:payload.lines.map(({stock,quantity,unitPriceCents})=>({stock,quantity,unitPriceCents}))})}));
@@ -69,4 +69,10 @@ test('receipt print endpoint decodes stored JSON before rendering HTML or PDF',a
     const response=await route.GET(new Request('https://example.test/api/inventory/receipt?number=1'+format));
     assert.equal(response.status,200);
   }
+});
+
+test('returned materials retain negative quantity and credit totals',()=>{
+ const returned={...payload,totalCents:-3125,lines:[{...payload.lines[0],quantity:-5,totalCents:-3125,inventoryQuantityChange:5}]};
+ assert.deepEqual(decode(JSON.stringify(returned)),returned);
+ assert.throws(()=>decode({...returned,lines:[{...returned.lines[0],quantity:0}]}));
 });

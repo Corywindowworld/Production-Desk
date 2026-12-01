@@ -13,7 +13,7 @@ const checkout = z.object({
   reference: z.string().trim().max(100).default(''),
   lines: z.array(z.object({
     stock: z.string().min(1).max(100),
-    quantity: z.number().int().min(1).max(100000),
+    quantity: z.number().int().min(-100000).max(100000).refine(quantity => quantity !== 0, 'Quantity cannot be zero.'),
     unitPriceCents: z.number().int().min(1).max(100000),
   }).strict()).min(1).max(inventoryItems.length),
 }).strict();
@@ -54,7 +54,7 @@ export async function POST(request: Request) {
     const lines = input.lines.map(line => {
       const item = inventoryItems.find(item => item.stock === line.stock);
       if (!item) throw new ApiError(400, 'Choose a valid material stock number.');
-      return { ...line, description: item.name, totalCents: line.quantity * line.unitPriceCents };
+      return { ...line, description: item.name + (line.quantity < 0 ? " (Return)" : ""), inventoryQuantityChange: -line.quantity, totalCents: line.quantity * line.unitPriceCents };
     });
     const totalCents = lines.reduce((total, line) => total + line.totalCents, 0);
 

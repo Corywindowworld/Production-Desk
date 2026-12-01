@@ -42,7 +42,7 @@ select{font:inherit;border:1px solid #aabdd1;border-radius:7px;padding:9px;min-w
 <section id="trim-checkout" hidden>
 <div class="card">
 <h2>Installer Material Checkout</h2>
-<p>Record materials issued to an installer and create an itemized receipt.</p>
+<p>Record materials issued to an installer and create an itemized receipt. Each item remembers its last saved checkout price.</p>
 <p id="checkout-status" role="status"></p>
 <button id="retry-checkout" hidden>Retry</button>
 <button id="setup-checkout" hidden>Set up trim checkout</button>
@@ -317,6 +317,16 @@ byId('export').onclick = () => {
   catch (error) { alert(error.message); }
 };
 const receiptList = new Map();
+const itemPrices = new Map();
+function rememberItemPrices() {
+  itemPrices.clear();
+  // Receipt history arrives newest first; keep the latest saved price for each stock item.
+  for (const receipt of receiptList.values()) {
+    for (const line of receipt.payload.lines) {
+      if (!itemPrices.has(line.stock)) itemPrices.set(line.stock, line.unitPriceCents);
+    }
+  }
+}
 const checkoutForm = byId('checkout-form');
 const checkoutRows = byId('checkout-lines');
 const checkoutItems = items.map(item => ({...item, stock:item.stock || item.name}));
@@ -359,6 +369,11 @@ function addCheckoutLine() {
   price.max = '1000';
   price.step = '0.01';
   field(row, 'Unit price ($)', price);
+  item.onchange = () => {
+    const saved = itemPrices.get(item.value);
+    price.value = saved === undefined ? '' : (saved / 100).toFixed(2);
+    updateCheckoutTotal();
+  };
   const remove = element('button', 'Remove');
   remove.type = 'button';
   remove.onclick = () => { row.remove(); updateCheckoutTotal(); };
@@ -434,6 +449,7 @@ async function loadCheckout() {
     if (data.installers.some(installer => installer.id === previous)) select.value = previous;
     receiptList.clear();
     for (const receipt of data.receipts) receiptList.set(receipt.receipt_number,receipt);
+    rememberItemPrices();
     renderReceipts();
     if (!checkoutRows.children.length) addCheckoutLine();
     byId('checkout-status').textContent = data.installers.length ? '' : 'No active installer accounts are available.';
@@ -503,6 +519,7 @@ checkoutForm.onsubmit = async event => {
     receiptList.clear();
     receiptList.set(receipt.receipt_number,receipt);
     for (const [number, saved] of previous) if (number !== receipt.receipt_number) receiptList.set(number,saved);
+    rememberItemPrices();
     renderReceipts();
     showReceipt(receipt);
     status.textContent = 'Checkout saved. Receipt #' + receipt.receipt_number + ' is ready.';

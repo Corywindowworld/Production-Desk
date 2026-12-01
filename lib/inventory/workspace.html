@@ -414,7 +414,7 @@ function showReceipt(receipt) {
   printArea.append(table, element('p','Total: ' + dollars(data.totalCents)));
 
   const print = element('button','Print / Save PDF');
-  print.onclick = () => window.print();
+  print.onclick = () => window.parent.postMessage({type:'inventory-print-receipt', receiptNumber:receipt.receipt_number}, window.location.origin);
   printArea.append(print);
   printArea.hidden = false;
   printArea.scrollIntoView({ block:'nearest' });

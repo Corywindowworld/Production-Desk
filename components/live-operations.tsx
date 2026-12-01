@@ -8,6 +8,7 @@ import {LaborImport,LaborSheet} from './labor-paperwork';
 import {ApprovalPrintButtons} from './approval-print-buttons';
 import {approvedLaborToClear,laborMatchesReport,clearableJobApprovals} from '@/lib/approval-paperwork';
 import {ApprovedLaborSheets} from './approved-labor-sheets';
+import {InventoryWorkspace} from './inventory-workspace';
 import {openInAppDocument} from '@/lib/in-app-print';
 import {BonusPlanner} from "./bonus-planner";
 import {CompletionBatches} from './completion-batches';
@@ -718,11 +719,7 @@ export default function LiveOperations() {
             </>
           )}
           {tab === "Inventory" && me.role === "admin" && (
-            <iframe
-              title="Tampa Inventory Beta"
-              src="/inventory/workspace"
-              style={{ display: "block", width: "100%", height: "calc(100dvh - 9rem)", minHeight: 480, border: 0 }}
-            />
+            <InventoryWorkspace />
           )}
           {tab === "Map" && <MapDashboard />}
           {tab === "Schedule" && (

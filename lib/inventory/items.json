@@ -1,0 +1,452 @@
+[
+  {
+    "stock": "White Caulk",
+    "name": "White Caulk",
+    "category": "Caulk"
+  },
+  {
+    "stock": "Clay Caulk",
+    "name": "Clay Caulk",
+    "category": "Caulk"
+  },
+  {
+    "stock": "Beige Caulk",
+    "name": "Beige Caulk",
+    "category": "Caulk"
+  },
+  {
+    "stock": "Bronze Caulk",
+    "name": "Bronze Caulk",
+    "category": "Caulk"
+  },
+  {
+    "stock": "Black Caulk",
+    "name": "Black Caulk",
+    "category": "Caulk"
+  },
+  {
+    "stock": "Clear Caulk",
+    "name": "Clear Caulk",
+    "category": "Caulk"
+  },
+  {
+    "stock": "Grey Caulk",
+    "name": "Grey Caulk",
+    "category": "Caulk"
+  },
+  {
+    "stock": "Colored Caulk",
+    "name": "Colored Caulk",
+    "category": "Caulk"
+  },
+  {
+    "stock": "Vulcum Caulk",
+    "name": "Vulcum Caulk",
+    "category": "Caulk"
+  },
+  {
+    "stock": "Misc Caulk",
+    "name": "Misc Caulk",
+    "category": "Caulk"
+  },
+  {
+    "stock": "Storm Blaster Caulk",
+    "name": "Storm Blaster Caulk",
+    "category": "Caulk"
+  },
+  {
+    "stock": "MSFG40248",
+    "name": "Spray Foam",
+    "category": "Caulk"
+  },
+  {
+    "stock": "Foam Spray Applicator",
+    "name": "Foam Spray Applicator",
+    "category": "Caulk"
+  },
+  {
+    "stock": "MSF90120",
+    "name": "Foam Spray Cleaner",
+    "category": "Caulk"
+  },
+  {
+    "stock": "FE-1-12-White",
+    "name": "1\" Snap Trim x 12' - White",
+    "category": "Trim"
+  },
+  {
+    "stock": "FE-1-12-Beige",
+    "name": "1\" Snap Trim x 12' - Beige",
+    "category": "Trim"
+  },
+  {
+    "stock": "FE-1-12-Clay",
+    "name": "1\" Snap Trim x 12' - Clay",
+    "category": "Trim"
+  },
+  {
+    "stock": "FE-1-12-Misc",
+    "name": "1\" Snap Trim x 12' - Misc Color",
+    "category": "Trim"
+  },
+  {
+    "stock": "FE-2-12-White",
+    "name": "2\" Snap Trim x 12' - White",
+    "category": "Trim"
+  },
+  {
+    "stock": "FE-2-12-Beige",
+    "name": "2\" Snap Trim x 12' - Beige",
+    "category": "Trim"
+  },
+  {
+    "stock": "FE-2-12-Clay",
+    "name": "2\" Snap Trim x 12' - Clay",
+    "category": "Trim"
+  },
+  {
+    "stock": "FE-2-12-Misc",
+    "name": "2\" Snap Trim x 12' - Misc Color",
+    "category": "Trim"
+  },
+  {
+    "stock": "FTGE15-12-White #08",
+    "name": "1 1/2\" x 12' Flat Trim -White #08 (Wincore)",
+    "category": "Trim"
+  },
+  {
+    "stock": "FTGE15-12-White #04",
+    "name": "1 1/2\" x 12' Flat Trim-White #04 (Simonton)",
+    "category": "Trim"
+  },
+  {
+    "stock": "FTGE15-12-Beige",
+    "name": "1 1/2\" x 12' Flat Trim - Beige",
+    "category": "Trim"
+  },
+  {
+    "stock": "FTGE15-12-Clay",
+    "name": "1 1/2\" x 12' Flat Trim - Clay",
+    "category": "Trim"
+  },
+  {
+    "stock": "FTGE15-12-Black",
+    "name": "1 1/2\" x12' Flat Trim-Black",
+    "category": "Trim"
+  },
+  {
+    "stock": "FTGE15-12-Misc",
+    "name": "1 1/2\" x 12' Flat Trim - Misc Color",
+    "category": "Trim"
+  },
+  {
+    "stock": "FTGE175-12-White #08",
+    "name": "1 3/4\" x 12' Flat Trim - White #08 (Wincore)",
+    "category": "Trim"
+  },
+  {
+    "stock": "FTGE175-12-White #04",
+    "name": "1 3/4\" x 12' Flat Trim-White #04 (Simonton)",
+    "category": "Trim"
+  },
+  {
+    "stock": "FTGE175-12-Beige",
+    "name": "1 3/4\" x 12' Flat Trim - Beige",
+    "category": "Trim"
+  },
+  {
+    "stock": "FTGE175-12-Clay",
+    "name": "1 3/4\" x 12' Flat Trim - Clay",
+    "category": "Trim"
+  },
+  {
+    "stock": "FTGE175-12-Black",
+    "name": "1 3/4\" x 12' Flat Trim-Black",
+    "category": "Trim"
+  },
+  {
+    "stock": "FTGE175-12-Misc",
+    "name": "1 3/4\" x 12' Flat Trim - Misc Color",
+    "category": "Trim"
+  },
+  {
+    "stock": "FTGE225-12-White #08",
+    "name": "2 1/4\" x 12' Flat Trim - White #08 (Wincore)",
+    "category": "Trim"
+  },
+  {
+    "stock": "FTGE225-12-White #04",
+    "name": "2 1/4\" x 12' Flat Trim-White #04 (Simonton)",
+    "category": "Trim"
+  },
+  {
+    "stock": "FTGE225-12-Beige",
+    "name": "2 1/4\" x 12' Flat Trim - Beige",
+    "category": "Trim"
+  },
+  {
+    "stock": "FTGE225-12-Clay",
+    "name": "2 1/4\" x 12' Flat Trim - Clay",
+    "category": "Trim"
+  },
+  {
+    "stock": "FTGE225-12-Black",
+    "name": "2 1/4\" x 12' Flat Trim-Black",
+    "category": "Trim"
+  },
+  {
+    "stock": "FTGE225-12-Misc",
+    "name": "2 1/4\" x 12' Flat Trim - Misc",
+    "category": "Trim"
+  },
+  {
+    "stock": "49-0030-01",
+    "name": "AMI-6000 Frame Expander 1 7/8\" x 14'-White",
+    "category": "Trim"
+  },
+  {
+    "stock": "49-0030-23",
+    "name": "AMI-6000 Frame Expander 1 7/8\" x 14'-Beige",
+    "category": "Trim"
+  },
+  {
+    "stock": "49-0030-98",
+    "name": "AMI-6000 Frame Expander 1 7/8\" x 14'-Clay",
+    "category": "Trim"
+  },
+  {
+    "stock": "UV09-White",
+    "name": "Simonton-Snap Trim 1\" x 19'-White",
+    "category": "Trim"
+  },
+  {
+    "stock": "UV09-Tan",
+    "name": "Simonton-Snap Trim 1\" x 19'-Tan (Beige)",
+    "category": "Trim"
+  },
+  {
+    "stock": "UV09-Clay",
+    "name": "Simonton-Snap Trim 1\" x 19'-Clay",
+    "category": "Trim"
+  },
+  {
+    "stock": "UV09-Bronze",
+    "name": "Simonton-Snap Trim 1\" x 19'-Bronze",
+    "category": "Trim"
+  },
+  {
+    "stock": "UV09-Black",
+    "name": "Simonton-Snap Trim 1\" x 19'-Black",
+    "category": "Trim"
+  },
+  {
+    "stock": "932WP-White",
+    "name": "Simonton-Snap Trim 2\" x 19'-White",
+    "category": "Trim"
+  },
+  {
+    "stock": "932WP-Tan",
+    "name": "Simonton-Snap Trim 2\" x 19'-Tan (Beige)",
+    "category": "Trim"
+  },
+  {
+    "stock": "932WP-Clay",
+    "name": "Simonton-Snap Trim 2\" x 19'-Clay",
+    "category": "Trim"
+  },
+  {
+    "stock": "932WP-Bronze",
+    "name": "Simonton-Snap Trim 2\" x 19'-Bronze",
+    "category": "Trim"
+  },
+  {
+    "stock": "932WP-Black",
+    "name": "Simonton-Snap Trim 2\" x 19'-Black",
+    "category": "Trim"
+  },
+  {
+    "stock": "XF12-White",
+    "name": "Wincore-2\" x 21' Frame Expander - White",
+    "category": "Trim"
+  },
+  {
+    "stock": "XF12-Tan",
+    "name": "Wincore-2\" x 21' Frame Expander - Tan",
+    "category": "Trim"
+  },
+  {
+    "stock": "XF12-Clay",
+    "name": "Wincore-2\" x 21' Frame Expander - Clay",
+    "category": "Trim"
+  },
+  {
+    "stock": "XF12-Bronze",
+    "name": "Wincore-2\" x 21' Frame Expander - Bronze",
+    "category": "Trim"
+  },
+  {
+    "stock": "XF12-Brown",
+    "name": "Wincore-2\" x 21' Frame Expander - Brown",
+    "category": "Trim"
+  },
+  {
+    "stock": "XF12-Black",
+    "name": "Wincore-2\" x 21' Frame Expander - Black",
+    "category": "Trim"
+  },
+  {
+    "stock": "HF-15-12-White",
+    "name": "Header Flashing 1.5\" x 12' - White",
+    "category": "Specialty Trim"
+  },
+  {
+    "stock": "HF-15-12-Beige",
+    "name": "Header Flashing 1.5\" x 12' - Beige",
+    "category": "Specialty Trim"
+  },
+  {
+    "stock": "HF-15-12-Clay",
+    "name": "Header Flashing 1.5\" x 12' - Clay",
+    "category": "Specialty Trim"
+  },
+  {
+    "stock": "HF-25-12-White",
+    "name": "Header Flashing 2.5\" x 12' - White",
+    "category": "Specialty Trim"
+  },
+  {
+    "stock": "HF-25-12-Beige",
+    "name": "Header Flashing 2.5\" x 12' - Beige",
+    "category": "Specialty Trim"
+  },
+  {
+    "stock": "HF-25-12-Clay",
+    "name": "Header Flashing 2.5\" x 12' - Clay",
+    "category": "Specialty Trim"
+  },
+  {
+    "stock": "JCHAN-White",
+    "name": "J-Channel 3/4\" x 12'-White",
+    "category": "Specialty Trim"
+  },
+  {
+    "stock": "JCHAN-Beige",
+    "name": "J-Channel 3/4\" x 12'-Beige",
+    "category": "Specialty Trim"
+  },
+  {
+    "stock": "JCHAN-Clay",
+    "name": "J-Channel 3/4\" x 12'-Clay",
+    "category": "Specialty Trim"
+  },
+  {
+    "stock": "10-3960-01",
+    "name": "G8 Smooth Coilstock - White",
+    "category": "Coil"
+  },
+  {
+    "stock": "10-3960-23",
+    "name": "G8 Smooth Coilstock - Beige",
+    "category": "Coil"
+  },
+  {
+    "stock": "10-3960-98",
+    "name": "G8 Smooth Coilstock - Clay",
+    "category": "Coil"
+  },
+  {
+    "stock": "10-3965-01",
+    "name": "PVC Striated Coilstock - White",
+    "category": "Coil"
+  },
+  {
+    "stock": "Misc Coil",
+    "name": "Misc Colored Coilstock",
+    "category": "Coil"
+  },
+  {
+    "stock": "3232M",
+    "name": "Double Sided Sticky Tape",
+    "category": "Misc"
+  },
+  {
+    "stock": "RWD-White",
+    "name": "RWD Flat Sticky Trim-White",
+    "category": "Misc"
+  },
+  {
+    "stock": "RWD-Bronze",
+    "name": "RWD Flat Sticky Trim-Bronze",
+    "category": "Misc"
+  },
+  {
+    "stock": "WW-TS-XS",
+    "name": "Window World T-Shirt - XS",
+    "category": "Window World Wear"
+  },
+  {
+    "stock": "WW-TS-S",
+    "name": "Window World T-Shirt - S",
+    "category": "Window World Wear"
+  },
+  {
+    "stock": "WW-TS-M",
+    "name": "Window World T-Shirt - M",
+    "category": "Window World Wear"
+  },
+  {
+    "stock": "WW-TS-L",
+    "name": "Window World T-Shirt - L",
+    "category": "Window World Wear"
+  },
+  {
+    "stock": "WW-TS-XL",
+    "name": "Window World T-Shirt - XL",
+    "category": "Window World Wear"
+  },
+  {
+    "stock": "WW-TS-XXL",
+    "name": "Window World T-Shirt - XXL+",
+    "category": "Window World Wear"
+  },
+  {
+    "stock": "WW-POLO-XS",
+    "name": "Window World Polo - XS",
+    "category": "Window World Wear"
+  },
+  {
+    "stock": "WW-POLO-S",
+    "name": "Window World Polo - S",
+    "category": "Window World Wear"
+  },
+  {
+    "stock": "WW-POLO-M",
+    "name": "Window World Polo - M",
+    "category": "Window World Wear"
+  },
+  {
+    "stock": "WW-POLO-L",
+    "name": "Window World Polo - L",
+    "category": "Window World Wear"
+  },
+  {
+    "stock": "WW-POLO-XL",
+    "name": "Window World Polo - XL",
+    "category": "Window World Wear"
+  },
+  {
+    "stock": "WW-POLO-XXL",
+    "name": "Window World Polo - XXL+",
+    "category": "Window World Wear"
+  },
+  {
+    "stock": "WW-DropCloth",
+    "name": "Window World Drop Cloth",
+    "category": "Window World Wear"
+  },
+  {
+    "stock": "117988",
+    "name": "1\"x6\"x8' Pressure Treated Wood Bucking",
+    "category": "Bucking"
+  }
+]

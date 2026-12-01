@@ -2,19 +2,19 @@ import { z } from 'zod';
 import { database } from '@/db/raw';
 import { apiError, ApiError, sameOrigin } from '@/lib/access';
 import { inventoryAdmin } from '@/lib/inventory/access';
-import trim from '@/lib/inventory/trim.json';
+import inventoryItems from '@/lib/inventory/items.json';
 
 const responseHeaders = { 'Cache-Control': 'private, no-store' };
 const checkout = z.object({
   id: z.string().uuid(),
   installerId: z.string().min(1).max(100),
   paymentMethod: z.literal('Payroll deduction').default('Payroll deduction'),
-  reference: z.string().trim().max(100),
+  reference: z.string().trim().max(100).default(''),
   lines: z.array(z.object({
     stock: z.string().min(1).max(100),
     quantity: z.number().int().min(1).max(100000),
     unitPriceCents: z.number().int().min(1).max(100000),
-  }).strict()).min(1).max(54),
+  }).strict()).min(1).max(inventoryItems.length),
 }).strict();
 
 function failure(error: unknown) {
@@ -47,12 +47,12 @@ export async function POST(request: Request) {
     if (text.length > 20000) throw new ApiError(413, 'Checkout is too large.');
     const input = checkout.parse(JSON.parse(text));
     if (new Set(input.lines.map(line => line.stock)).size !== input.lines.length) {
-      throw new ApiError(400, 'Combine quantities for duplicate trim items.');
+      throw new ApiError(400, 'Combine quantities for duplicate material items.');
     }
 
     const lines = input.lines.map(line => {
-      const item = trim.find(item => item.stock === line.stock);
-      if (!item) throw new ApiError(400, 'Choose a valid trim stock number.');
+      const item = inventoryItems.find(item => item.stock === line.stock);
+      if (!item) throw new ApiError(400, 'Choose a valid material stock number.');
       return { ...line, description: item.name, totalCents: line.quantity * line.unitPriceCents };
     });
     const totalCents = lines.reduce((total, line) => total + line.totalCents, 0);

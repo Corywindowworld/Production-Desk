@@ -14,7 +14,7 @@ select{font:inherit;border:1px solid #aabdd1;border-radius:7px;padding:9px;min-w
 <main>
 <nav class="tabs" aria-label="Inventory">
 <button id="show-count" aria-pressed="true">Physical Count</button>
-<button id="show-checkout" aria-pressed="false">Trim Checkout</button>
+<button id="show-checkout" aria-pressed="false">Material Checkout</button>
 </nav>
 <div id="physical-count">
 <section class="card" aria-label="Count settings">
@@ -41,8 +41,8 @@ select{font:inherit;border:1px solid #aabdd1;border-radius:7px;padding:9px;min-w
 </div>
 <section id="trim-checkout" hidden>
 <div class="card">
-<h2>Installer Trim Checkout</h2>
-<p>Record materials issued to an installer. Accounting deducts the total from their weekly pay; no payment is collected at checkout.</p>
+<h2>Installer Material Checkout</h2>
+<p>Record materials issued to an installer and create an itemized receipt.</p>
 <p id="checkout-status" role="status"></p>
 <button id="retry-checkout" hidden>Retry</button>
 <button id="setup-checkout" hidden>Set up trim checkout</button>
@@ -50,12 +50,12 @@ select{font:inherit;border:1px solid #aabdd1;border-radius:7px;padding:9px;min-w
 <fieldset id="checkout-fields">
 <div class="metadata">
 <label>Installer<select id="checkout-installer" required></select></label>
-<p>Payment method: <strong>Payroll deduction</strong></p>
-<label>Accounting reference (optional)<input id="checkout-reference" maxlength="100" autocomplete="off"></label>
+
+
 </div>
 <div id="checkout-lines"></div>
-<button type="button" id="add-trim">Add trim item</button>
-<p>Total to deduct <strong id="checkout-total">$0.00</strong></p>
+<button type="button" id="add-trim">Add material item</button>
+<p>Total <strong id="checkout-total">$0.00</strong></p>
 <button class="primary" id="save-checkout">Record checkout & create receipt</button>
 </fieldset>
 </form>
@@ -319,7 +319,7 @@ byId('export').onclick = () => {
 const receiptList = new Map();
 const checkoutForm = byId('checkout-form');
 const checkoutRows = byId('checkout-lines');
-const trimItems = items.filter(item => ['Trim','Specialty Trim'].includes(item.category));
+const checkoutItems = items.map(item => ({...item, stock:item.stock || item.name}));
 const dollars = cents => new Intl.NumberFormat('en-US', { style:'currency', currency:'USD' }).format(cents/100);
 let checkoutId = '';
 let loadingCheckout = false;
@@ -342,8 +342,8 @@ function addCheckoutLine() {
   const row = element('div', '', 'checkout-line');
   const item = element('select');
   item.required = true;
-  option(item, '', 'Choose trim');
-  for (const trim of trimItems) option(item, trim.stock, trim.name + ' · ' + trim.stock);
+  option(item, '', 'Choose material');
+  for (const trim of checkoutItems) option(item, trim.stock, trim.name + ' · ' + trim.stock);
   field(row, 'Stock item', item);
   const quantity = element('input');
   quantity.type = 'number';
@@ -351,14 +351,14 @@ function addCheckoutLine() {
   quantity.min = '1';
   quantity.max = '100000';
   quantity.value = '1';
-  field(row, 'Pieces', quantity);
+  field(row, 'Quantity', quantity);
   const price = element('input');
   price.type = 'number';
   price.required = true;
   price.min = '0.01';
   price.max = '1000';
   price.step = '0.01';
-  field(row, 'Price per piece ($)', price);
+  field(row, 'Unit price ($)', price);
   const remove = element('button', 'Remove');
   remove.type = 'button';
   remove.onclick = () => { row.remove(); updateCheckoutTotal(); };
@@ -375,14 +375,14 @@ function checkoutLines() {
 function updateCheckoutTotal() {
   const total = checkoutLines().reduce((sum, line) => sum + line.quantity * line.unitPriceCents, 0);
   byId('checkout-total').textContent = dollars(total);
-  byId('add-trim').disabled = checkoutRows.children.length >= trimItems.length;
+  byId('add-trim').disabled = checkoutRows.children.length >= checkoutItems.length;
   byId('save-checkout').disabled = !checkoutRows.children.length || !byId('checkout-installer').options.length;
 }
 function showReceipt(receipt) {
   const data = receipt.payload;
   const printArea = byId('receipt');
   printArea.replaceChildren(
-    element('h2', 'Window World · Trim Receipt'),
+    element('h2', 'Window World · Material Receipt'),
     element('p', 'Tampa · Receipt #' + receipt.receipt_number),
     element('p', new Date(receipt.created_at).toLocaleString('en-US', {timeZone:'America/New_York'})),
     element('p', 'Installer: ' + data.installerName),
@@ -390,16 +390,14 @@ function showReceipt(receipt) {
   );
   const table = element('table');
   const heading = table.createTHead().insertRow();
-  for (const label of ['Stock #','Trim','Pieces','Unit price','Amount']) heading.append(element('th', label));
+  for (const label of ['Stock #','Material','Quantity','Unit price','Amount']) heading.append(element('th', label));
   const body = table.createTBody();
   for (const line of data.lines) {
     const row = body.insertRow();
     for (const value of [line.stock,line.description,String(line.quantity),dollars(line.unitPriceCents),dollars(line.totalCents)]) row.insertCell().textContent = value;
   }
-  const payroll = data.paymentMethod === 'Payroll deduction';
-  printArea.append(table, element('p',(payroll ? 'Total payroll deduction: ' : 'Total paid: ') + dollars(data.totalCents)), element('p','Payment method: ' + data.paymentMethod));
-  if (payroll) printArea.append(element('p','Accounting will deduct this amount from weekly installer pay. No payment was collected at checkout.'));
-  if (data.reference) printArea.append(element('p','Reference: ' + data.reference));
+  printArea.append(table, element('p','Total: ' + dollars(data.totalCents)));
+
   const print = element('button','Print / Save PDF');
   print.onclick = () => window.print();
   printArea.append(print);
@@ -484,13 +482,13 @@ checkoutForm.onsubmit = async event => {
   const status = byId('checkout-status');
   const lines = checkoutLines();
   if (!lines.length || new Set(lines.map(line => line.stock)).size !== lines.length) {
-    status.textContent = 'Add at least one trim item and combine duplicate stock numbers.';
+    status.textContent = 'Add at least one material item and combine duplicate stock numbers.';
     return;
   }
   checkoutId ||= crypto.randomUUID();
   const body = {
     id:checkoutId, lines, installerId:byId('checkout-installer').value,
-    paymentMethod:'Payroll deduction', reference:byId('checkout-reference').value,
+    paymentMethod:'Payroll deduction', reference:'',
   };
   const fields = byId('checkout-fields');
   fields.disabled = true;

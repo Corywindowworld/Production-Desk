@@ -8,7 +8,7 @@ const responseHeaders = { 'Cache-Control': 'private, no-store' };
 const checkout = z.object({
   id: z.string().uuid(),
   installerId: z.string().min(1).max(100),
-  paymentMethod: z.enum(['Cash', 'Check', 'Card', 'Other']),
+  paymentMethod: z.literal('Payroll deduction').default('Payroll deduction'),
   reference: z.string().trim().max(100),
   lines: z.array(z.object({
     stock: z.string().min(1).max(100),
@@ -19,7 +19,7 @@ const checkout = z.object({
 
 function failure(error: unknown) {
   if (error instanceof z.ZodError || error instanceof SyntaxError) {
-    return Response.json({ error: 'Check the installer, quantities, unit prices, and payment details.' }, { status: 400 });
+    return Response.json({ error: 'Check the installer, quantities, unit prices, and deduction details.' }, { status: 400 });
   }
   if ((error as { code?: string })?.code === '42P01') {
     return Response.json({ error: 'Set up the trim checkout database to start recording receipts.', setupRequired: true }, { status: 503 });
@@ -67,7 +67,7 @@ export async function POST(request: Request) {
           data.lines[index].unitPriceCents === line.unitPriceCents);
         if (prior.created_by !== admin.id || data.installerId !== input.installerId ||
             data.paymentMethod !== input.paymentMethod || data.reference !== input.reference || !matchingLines) {
-          throw new ApiError(409, 'This checkout was already saved. Review receipt history before recording another payment.');
+          throw new ApiError(409, 'This checkout was already saved. Review receipt history before recording another checkout.');
         }
         return { receipt_number: prior.receipt_number, created_at: prior.created_at, payload: data };
       }

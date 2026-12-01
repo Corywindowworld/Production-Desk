@@ -42,7 +42,7 @@ select{font:inherit;border:1px solid #aabdd1;border-radius:7px;padding:9px;min-w
 <section id="trim-checkout" hidden>
 <div class="card">
 <h2>Installer Trim Checkout</h2>
-<p>Enter the price and payment collected for each checkout.</p>
+<p>Record materials issued to an installer. Accounting deducts the total from their weekly pay; no payment is collected at checkout.</p>
 <p id="checkout-status" role="status"></p>
 <button id="retry-checkout" hidden>Retry</button>
 <button id="setup-checkout" hidden>Set up trim checkout</button>
@@ -50,13 +50,13 @@ select{font:inherit;border:1px solid #aabdd1;border-radius:7px;padding:9px;min-w
 <fieldset id="checkout-fields">
 <div class="metadata">
 <label>Installer<select id="checkout-installer" required></select></label>
-<label>Payment method<select id="checkout-payment" required><option value="">Choose method</option><option>Cash</option><option>Check</option><option>Card</option><option>Other</option></select></label>
-<label>Payment reference (optional)<input id="checkout-reference" maxlength="100" autocomplete="off"></label>
+<p>Payment method: <strong>Payroll deduction</strong></p>
+<label>Accounting reference (optional)<input id="checkout-reference" maxlength="100" autocomplete="off"></label>
 </div>
 <div id="checkout-lines"></div>
 <button type="button" id="add-trim">Add trim item</button>
-<p>Total paid <strong id="checkout-total">$0.00</strong></p>
-<button class="primary" id="save-checkout">Record payment & create receipt</button>
+<p>Total to deduct <strong id="checkout-total">$0.00</strong></p>
+<button class="primary" id="save-checkout">Record checkout & create receipt</button>
 </fieldset>
 </form>
 </div>
@@ -396,7 +396,9 @@ function showReceipt(receipt) {
     const row = body.insertRow();
     for (const value of [line.stock,line.description,String(line.quantity),dollars(line.unitPriceCents),dollars(line.totalCents)]) row.insertCell().textContent = value;
   }
-  printArea.append(table, element('p','Total paid: ' + dollars(data.totalCents)), element('p','Payment method: ' + data.paymentMethod));
+  const payroll = data.paymentMethod === 'Payroll deduction';
+  printArea.append(table, element('p',(payroll ? 'Total payroll deduction: ' : 'Total paid: ') + dollars(data.totalCents)), element('p','Payment method: ' + data.paymentMethod));
+  if (payroll) printArea.append(element('p','Accounting will deduct this amount from weekly installer pay. No payment was collected at checkout.'));
   if (data.reference) printArea.append(element('p','Reference: ' + data.reference));
   const print = element('button','Print / Save PDF');
   print.onclick = () => window.print();
@@ -488,7 +490,7 @@ checkoutForm.onsubmit = async event => {
   checkoutId ||= crypto.randomUUID();
   const body = {
     id:checkoutId, lines, installerId:byId('checkout-installer').value,
-    paymentMethod:byId('checkout-payment').value, reference:byId('checkout-reference').value,
+    paymentMethod:'Payroll deduction', reference:byId('checkout-reference').value,
   };
   const fields = byId('checkout-fields');
   fields.disabled = true;

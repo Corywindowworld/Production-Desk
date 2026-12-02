@@ -16,6 +16,7 @@ const checkout = z.object({
     stock: z.string().min(1).max(100),
     quantity: z.number().int().min(-100000).max(100000).refine(quantity => quantity !== 0, 'Quantity cannot be zero.'),
     unitPriceCents: z.number().int().min(0).max(100000),
+    unitsPerQuantity: z.union([z.literal(1),z.literal(12)]).optional(),
   }).strict()).min(1).max(inventoryItems.length),
 }).strict();
 
@@ -56,7 +57,12 @@ export async function POST(request: Request) {
     const lines = input.lines.map(line => {
       const item = inventoryItems.find(item => item.stock === line.stock);
       if (!item) throw new ApiError(400, 'Choose a valid material stock number.');
-      return { ...line, description: item.name + (line.quantity < 0 ? " (Return)" : ""), inventoryQuantityChange: -line.quantity, totalCents: line.quantity * line.unitPriceCents };
+      const unitsPerQuantity = line.stock === 'White Caulk' ? (line.unitsPerQuantity ?? 12) : 1;
+      if (line.stock !== 'White Caulk' && line.unitsPerQuantity === 12) throw new ApiError(400,'Only white caulk is sold by box.');
+      const unitLabel = line.stock === 'White Caulk' ? (unitsPerQuantity === 12 ? ' (Box of 12)' : ' (Tube)') : '';
+      return { ...line, ...(line.stock === 'White Caulk' ? {unitsPerQuantity} : {}),
+        description: item.name + unitLabel + (line.quantity < 0 ? " (Return)" : ""),
+        inventoryQuantityChange: -line.quantity * unitsPerQuantity, totalCents: line.quantity * line.unitPriceCents };
     });
     const totalCents = lines.reduce((total, line) => total + line.totalCents, 0);
 
@@ -67,7 +73,8 @@ export async function POST(request: Request) {
         const data = decodeInventoryReceiptPayload(prior.payload);
         const matchingLines = data.lines.length === lines.length && lines.every((line, index) =>
           data.lines[index].stock === line.stock && data.lines[index].quantity === line.quantity &&
-          data.lines[index].unitPriceCents === line.unitPriceCents);
+          data.lines[index].unitPriceCents === line.unitPriceCents &&
+          (data.lines[index].unitsPerQuantity ?? (line.stock === "White Caulk" ? 12 : 1)) === (line.unitsPerQuantity ?? 1));
         if (prior.created_by !== admin.id || data.installerId !== input.installerId ||
             data.paymentMethod !== input.paymentMethod || data.reference !== input.reference || !matchingLines) {
           throw new ApiError(409, 'This checkout was already saved. Review receipt history before recording another checkout.');

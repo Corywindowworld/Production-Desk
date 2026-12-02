@@ -14,7 +14,7 @@ function load(file, stubs={}) {
 }
 const {decodeInventoryReceiptPayload:decode}=load('lib/inventory/receipt-payload.ts');
 const payload={installerId:'installer-1',installerName:'Test Installer',issuedBy:'Admin',paymentMethod:'Payroll deduction',reference:'',totalCents:1250,
-  lines:[{stock:'White Caulk',description:'White Caulk',quantity:2,unitPriceCents:625,totalCents:1250}]};
+  lines:[{stock:'White Caulk',description:'White Caulk (Box of 12)',quantity:2,unitPriceCents:625,totalCents:1250,unitsPerQuantity:12}]};
 const receipt={receipt_number:'1',created_at:'2026-12-01T14:00:00Z',payload:JSON.stringify(payload)};
 const admin={id:'admin-1',name:'Admin'};
 const apiError=e=>Response.json({error:e.message},{status:e.status||500});
@@ -47,7 +47,7 @@ for (const retry of [false,true]) test(retry?'retries decode existing receipts a
   const db={transaction:async fn=>fn(db),prepare:sql=>({bind(...args){return {first:async()=>{
     if(sql.includes('WHERE id=?') && sql.includes('inventory_trim_checkouts'))return retry?{...receipt,created_by:admin.id}:null;
     if(sql.includes('SELECT name FROM members'))return {name:payload.installerName};
-    if(sql.startsWith('INSERT')){assert.ok(sql.includes('?::text::jsonb'));assert.deepEqual(JSON.parse(args[2]),{...payload,lines:payload.lines.map(line=>({...line,inventoryQuantityChange:-line.quantity}))});inserted=true;return receipt;}
+    if(sql.startsWith('INSERT')){assert.ok(sql.includes('?::text::jsonb'));assert.deepEqual(JSON.parse(args[2]),{...payload,lines:payload.lines.map(line=>({...line,inventoryQuantityChange:-line.quantity * (line.unitsPerQuantity ?? 1)}))});inserted=true;return receipt;}
     return null;
   }};},first:async()=>null})};
   const response=await api(db).POST(new Request('https://example.test/api/inventory',{method:'POST',body:JSON.stringify({id:'eab6e988-cab5-48d4-92bf-1af93fd0e097',installerId:payload.installerId,lines:payload.lines.map(({stock,quantity,unitPriceCents})=>({stock,quantity,unitPriceCents}))})}));
@@ -173,4 +173,83 @@ test('service account authentication allows Inventory API routes',async()=>{
   '@/db/raw':{database:()=>({})},
  });
  assert.equal((await access.actor(new Request('https://example.test/api/inventory/receipts/pdf'))).role,'service_tech');
+});
+
+const {expectedInventory}=load('lib/inventory/expected.ts');
+test('expected inventory subtracts issues, adds returns, and applies each post-count receipt once',()=>{
+ const baseline={countDate:'2026-11-30',movementsFrom:'2026-12-01T05:00:00Z',checkoutUnitsPerQuantity:{'white caulk':12},items:[{stock:'White Caulk',name:'White Caulk',quantity:100},{stock:'Trim',name:'Trim',quantity:10}]};
+ const make=(number,date,stock,quantity)=>({receipt_number:number,created_at:date,payload:{lines:[{stock,description:stock,quantity}]}});
+ const receipts=[
+  make('old','2026-12-01T04:59:59Z','Trim',5),
+  make('1','2026-12-01T05:00:00Z','Trim',5),
+  make('2','2026-12-02T12:00:00Z','Trim',-2),
+  make('2','2026-12-02T12:00:00Z','Trim',-2),
+  make('3','2026-12-02T12:00:00Z','White Caulk',2),
+  make('4','2026-12-02T12:00:00Z','WHITE CAULK',-1),
+  make('5','2026-12-02T12:00:00Z','New item',3),
+ ];
+ const result=expectedInventory(baseline,[{stock:'New item',name:'New item'}],receipts);
+ assert.equal(result.receiptCount,5);
+ const trim=result.items.find(i=>i.stock==='Trim');assert.equal(trim.expectedQuantity,7);assert.equal(trim.issued,5);assert.equal(trim.returned,2);
+ const caulk=result.items.find(i=>i.stock==='White Caulk');assert.equal(caulk.expectedQuantity,88);assert.equal(caulk.issued,24);assert.equal(caulk.returned,12);
+ assert.equal(result.items.find(i=>i.stock==='New item').expectedQuantity,null);
+ assert.equal(expectedInventory({...baseline,items:[{stock:'Trim',name:'Trim',quantity:0}]},[],[make('1','2026-12-02','Trim',2)]).items[0].expectedQuantity,-2);
+});
+test('every non-admin role is denied expected inventory before the database is queried',async()=>{
+ for(const role of ['installer','office','production_assistant','supervisor','warehouse','service_tech','service_manager']){
+  const route=load('app/api/inventory/expected/route.ts',{
+   '@/db/raw':{database:()=>{throw Error('Must not query expected counts');}},
+   '@/lib/access':{apiError,ApiError},
+   '@/lib/inventory/access':{inventoryMember:async()=>({id:'test',role})},
+   '@/lib/inventory/receipt-payload':{decodeInventoryReceiptPayload:decode},
+   '@/lib/inventory/expected':{expectedInventory},
+   '@/lib/inventory/baseline-2026-11-30.json':{},
+   '@/lib/inventory/items.json':[],
+  });
+  assert.equal((await route.GET(new Request('https://example.test/api/inventory/expected'))).status,403);
+ }
+});
+test('admin expected inventory uses the imported baseline and decoded stored receipts',async()=>{
+ const baseline={countDate:'2026-11-30',movementsFrom:'2026-12-01T05:00:00Z',checkoutUnitsPerQuantity:{},items:[{stock:'White Caulk',name:'White Caulk',quantity:100}]};
+ const route=load('app/api/inventory/expected/route.ts',{
+  '@/db/raw':{database:()=>({prepare:()=>({bind:from=>{assert.equal(from,baseline.movementsFrom);return {all:async()=>({results:[receipt]})};}})})},
+  '@/lib/access':{apiError,ApiError},
+  '@/lib/inventory/access':{inventoryMember:async()=>({id:'admin',role:'admin'})},
+  '@/lib/inventory/receipt-payload':{decodeInventoryReceiptPayload:decode},
+  '@/lib/inventory/expected':{expectedInventory},
+  '@/lib/inventory/baseline-2026-11-30.json':baseline,
+  '@/lib/inventory/items.json':[],
+ });
+ const response=await route.GET(new Request('https://example.test/api/inventory/expected'));
+ assert.equal(response.status,200);assert.equal((await response.json()).items[0].expectedQuantity,76);
+});
+
+test('expected caulk counts combine legacy white boxes, individual tubes, and colored tubes',()=>{
+ const baseline={countDate:'2026-11-30',movementsFrom:'2026-12-01T05:00:00Z',checkoutUnitsPerQuantity:{'white caulk':12},items:[
+  {stock:'White Caulk',name:'White Caulk',quantity:2666},{stock:'Clay Caulk',name:'Clay Caulk',quantity:221}]};
+ const receipts=[{receipt_number:'1',created_at:'2026-12-01T12:00:00Z',payload:{lines:[
+  {stock:'White Caulk',description:'White Caulk',quantity:2},
+  {stock:'White Caulk',description:'White Caulk',quantity:3,unitsPerQuantity:1},
+  {stock:'White Caulk',description:'White Caulk',quantity:-1,unitsPerQuantity:12},
+  {stock:'Clay Caulk',description:'Clay Caulk',quantity:5},
+ ]}}];
+ const result=expectedInventory(baseline,[],receipts);
+ assert.equal(result.items[0].expectedQuantity,2651);
+ assert.equal(result.items[1].expectedQuantity,216);
+});
+test('new white tube checkout records a single tube stock change',async()=>{
+ let saved;
+ const db={transaction:async fn=>fn(db),prepare:sql=>({first:async()=>null,bind(...args){return {first:async()=>{
+  if(sql.includes('SELECT name FROM members'))return {name:payload.installerName};
+  if(sql.startsWith('INSERT')){saved=JSON.parse(args[2]);return {...receipt,payload:saved};}
+  return null;
+ }};}})};
+ const response=await api(db).POST(new Request('https://example.test/api/inventory',{method:'POST',body:JSON.stringify({
+  id:'eab6e988-cab5-48d4-92bf-1af93fd0e097',installerId:payload.installerId,
+  lines:[{stock:'White Caulk',quantity:3,unitPriceCents:175,unitsPerQuantity:1}]
+ })}));
+ assert.equal(response.status,200);
+ assert.equal(saved.lines[0].inventoryQuantityChange,-3);
+ assert.equal(saved.lines[0].description,'White Caulk (Tube)');
+ assert.equal(saved.totalCents,525);
 });

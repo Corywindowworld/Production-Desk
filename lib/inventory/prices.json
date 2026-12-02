@@ -25,9 +25,9 @@
     "932WP-Bronze": 650,
     "932WP-Black": 650,
     "White Caulk": 2100,
-    "Clay Caulk": 2100,
-    "Beige Caulk": 2100,
-    "Clear Caulk": 2100,
+    "Clay Caulk": 175,
+    "Beige Caulk": 175,
+    "Clear Caulk": 175,
     "Colored Caulk": 175,
     "MSFG40248": 1200,
     "Foam Spray Applicator": 5650,
@@ -137,13 +137,13 @@
     "10-3965-3C": 5875,
     "10-3965-V1": 5875,
     "Tax": 0,
-    "Bronze Caulk": 2100,
+    "Bronze Caulk": 175,
     "ExtColorTrim": 0,
-    "Black Caulk": 2100,
+    "Black Caulk": 175,
     "FE-1-12-Black": 275,
     "XF12-Black": 650,
     "FTGE225-12-White #04": 575,
-    "Grey Caulk": 2100,
+    "Grey Caulk": 175,
     "FTGE225-12-Black": 575,
     "HSHD09-400": 3500,
     "10-3956-V1": 5875,
@@ -155,6 +155,15 @@
     "FE-1-12-Bronze": 275,
     "FE-2-12-Black": 400,
     "FE-2-12-Bronze": 400,
-    "Vulcum Caulk": 175
+    "Vulcum Caulk": 175,
+    "White Caulk::tube": 175
+  },
+  "effectiveByStock": {
+    "Clay Caulk": "2026-12-02T13:38:48.900Z",
+    "Beige Caulk": "2026-12-02T13:38:48.901Z",
+    "Clear Caulk": "2026-12-02T13:38:48.901Z",
+    "Grey Caulk": "2026-12-02T13:38:48.901Z",
+    "Bronze Caulk": "2026-12-02T13:38:48.901Z",
+    "Black Caulk": "2026-12-02T13:38:48.901Z"
   }
 }

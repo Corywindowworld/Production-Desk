@@ -7,6 +7,7 @@
 <style>
 *{box-sizing:border-box}body{margin:0;background:#eef3f8;color:#172b41;font:16px system-ui,sans-serif}header{background:#122a46;color:white;padding:22px max(20px,calc((100vw - 1030px)/2))}header small{letter-spacing:.12em}h1{margin:.25em 0 0}main{max-width:1070px;margin:auto;padding:20px}.card,details{border:1px solid #ccd8e4;border-radius:12px;background:white;margin-bottom:14px}.card{padding:16px}.toolbar,.metadata,.actions{display:flex;flex-wrap:wrap;gap:12px;align-items:end}label{display:grid;gap:5px;font-size:.9rem}input,button{font:inherit;border:1px solid #aabdd1;border-radius:7px;padding:9px;min-width:0}button{cursor:pointer;background:#fff;color:#122a46;font-weight:650}button.primary{background:#145ba4;color:white;border-color:#145ba4}button:disabled{opacity:.55;cursor:default}.status{margin:10px 0 0;color:#43576c}progress{width:100%;height:12px;accent-color:#145ba4}summary{cursor:pointer;padding:13px 16px;font-weight:700}summary span{float:right;font-weight:400}.row{display:grid;grid-template-columns:minmax(220px,1fr) minmax(145px,.55fr) minmax(145px,.55fr) 60px;gap:12px;align-items:center;padding:12px 16px;border-top:1px solid #e3ebf2}.row small{display:block;color:#43576c;margin-top:3px}.fields{display:grid;grid-template-columns:1fr 1fr;gap:6px}.fields input{width:100%;max-width:85px}.fields b{grid-column:1/-1;font-size:.81rem}.row output{text-align:right;font-weight:700}.row input[aria-invalid=true]{border-color:#ae2027}.warn{color:#a52226}.actions{margin-top:12px}#search{width:min(330px,100%)}[hidden]{display:none!important}@media(max-width:650px){.row{grid-template-columns:1fr 1fr 42px}.item{grid-column:1/-1}.metadata input{width:100%}main{padding:12px}}
 select{font:inherit;border:1px solid #aabdd1;border-radius:7px;padding:9px;min-width:0;background:white;color:inherit;width:100%}fieldset{padding:0;margin:0;border:0;min-width:0}.checkout-line{display:grid;grid-template-columns:minmax(140px,3fr) minmax(65px,1fr) minmax(95px,1fr) auto;gap:8px;align-items:end;margin:12px 0}.checkout-line input{width:100%}#receipt-history button{display:block;margin:7px 0}table{width:100%;border-collapse:collapse}td,th{text-align:left;padding:8px;border-bottom:1px solid #ccd8e4}#receipt{overflow:auto}.tabs{margin-bottom:12px;display:flex;gap:8px}.tabs [aria-pressed=true]{background:#122a46;color:#fff}@media(max-width:650px){.checkout-line{grid-template-columns:1fr 1fr}.checkout-line label:first-child{grid-column:1/-1}}@media print{body{background:white;color:black}header,.tabs,#physical-count,#trim-checkout> :not(#receipt),#receipt button{display:none!important}main,#receipt{margin:0;padding:0;border:0}}
+.checkout-line.white-caulk{grid-template-columns:minmax(140px,3fr) minmax(65px,1fr) minmax(95px,1fr) minmax(110px,1fr) auto}@media(max-width:650px){.checkout-line.white-caulk{grid-template-columns:1fr 1fr}}
 </style>
 </head>
 <body>
@@ -15,7 +16,9 @@ select{font:inherit;border:1px solid #aabdd1;border-radius:7px;padding:9px;min-w
 <nav class="tabs" aria-label="Inventory">
 <button id="show-count" aria-pressed="false">Physical Count</button>
 <button id="show-checkout" aria-pressed="true">Material Checkout</button>
+<button id="show-expected" aria-pressed="false" hidden>Expected Count</button>
 </nav>
+<section id="expected-count" class="card" hidden><h2>Expected Inventory</h2><div class="toolbar"><label>Find item<input id="expected-search" type="search" placeholder="Stock # or description"></label><button id="refresh-expected">Refresh expected count</button></div><p id="expected-status" role="status"></p><div style="overflow:auto"><table><thead><tr><th>Stock #</th><th>Material</th><th>11/30 count</th><th>Issued</th><th>Returned</th><th>Expected</th></tr></thead><tbody id="expected-body"></tbody></table></div></section>
 <div id="physical-count" hidden>
 <section class="card" aria-label="Count settings">
 <div class="metadata">
@@ -319,6 +322,7 @@ byId('export').onclick = () => {
 const receiptList = new Map();
 const itemPrices = new Map();
 let presetPrices = {};
+let presetEffectiveByStock = {};
 let presetEffectiveAt = '';
 function receiptDay(value) {
   const parts = new Intl.DateTimeFormat("en-US", {timeZone:"America/New_York",year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(new Date(value));
@@ -332,8 +336,9 @@ function rememberItemPrices() {
   // Receipt history arrives newest first; keep the latest saved price for each stock item.
   for (const receipt of receiptList.values()) {
     for (const line of (Array.isArray(receipt.payload?.lines) ? receipt.payload.lines : [])) {
-      if (Object.hasOwn(presetPrices,line.stock) && new Date(receipt.created_at) < new Date(presetEffectiveAt)) continue;
-      if (!itemPrices.has(line.stock)) itemPrices.set(line.stock, line.unitPriceCents);
+      const priceKey = line.stock === 'White Caulk' && line.unitsPerQuantity === 1 ? 'White Caulk::tube' : line.stock;
+      if (Object.hasOwn(presetPrices,priceKey) && new Date(receipt.created_at) < new Date(presetEffectiveByStock[line.stock] || presetEffectiveAt)) continue;
+      if (!itemPrices.has(priceKey)) itemPrices.set(priceKey, line.unitPriceCents);
     }
   }
   for (const [stock, cents] of Object.entries(presetPrices)) {
@@ -383,7 +388,24 @@ function addCheckoutLine() {
   price.max = '1000';
   price.step = '0.01';
   field(row, 'Unit price ($)', price);
+  const unit = element('select');
+  unit.className = 'checkout-unit';
+  option(unit,'12','Box of 12');
+  option(unit,'1','Tube');
+  const unitLabel = element('label','White caulk unit');
+  unitLabel.append(unit);
+  unitLabel.hidden = true;
+  row.append(unitLabel);
+  unit.onchange = () => {
+    const key = unit.value === '1' ? 'White Caulk::tube' : 'White Caulk';
+    const saved = itemPrices.get(key);
+    price.value = saved === undefined ? '' : (saved / 100).toFixed(2);
+    updateCheckoutTotal();
+  };
   item.onchange = () => {
+    unitLabel.hidden = item.value !== 'White Caulk';
+    row.classList.toggle('white-caulk',item.value === 'White Caulk');
+    unit.value = item.value === 'White Caulk' ? '12' : '1';
     const saved = itemPrices.get(item.value);
     price.value = saved === undefined ? '' : (saved / 100).toFixed(2);
     updateCheckoutTotal();
@@ -398,7 +420,9 @@ function addCheckoutLine() {
 function checkoutLines() {
   return Array.from(checkoutRows.children, row => {
     const [quantity, price] = row.querySelectorAll('input');
-    return { stock:row.querySelector('select').value, quantity:Number(quantity.value), unitPriceCents:priceCents(price.value) };
+    const stock = row.querySelector('select').value;
+    return { stock, quantity:Number(quantity.value), unitPriceCents:priceCents(price.value),
+      ...(stock === 'White Caulk' ? {unitsPerQuantity:Number(row.querySelector('.checkout-unit').value)} : {}) };
   });
 }
 function updateCheckoutTotal() {
@@ -529,15 +553,70 @@ async function inventoryRequest(options) {
   if (!response.ok) throw Object.assign(Error(data.error || 'Inventory checkout is unavailable.'), { setupRequired:data.setupRequired });
   return data;
 }
+let canViewExpected = false;
+let expectedItems = [];
+function renderExpectedInventory() {
+  const body = byId('expected-body');
+  body.replaceChildren();
+  const search = byId('expected-search').value.trim().toLowerCase();
+  for (const item of expectedItems) {
+    if (search && !(item.stock + ' ' + item.name).toLowerCase().includes(search)) continue;
+    const row = element('tr');
+    for (const value of [
+      item.stock,item.name,item.startingQuantity === null ? 'Not counted' : String(item.startingQuantity),
+      String(item.issued),String(item.returned),
+      item.expectedQuantity === null ? 'No baseline count' : String(item.expectedQuantity),
+    ]) row.append(element('td',value));
+    if (item.expectedQuantity !== null && item.expectedQuantity < 0) row.className = 'warn';
+    body.append(row);
+  }
+}
+async function loadExpectedInventory() {
+  if (!canViewExpected) return;
+  const button = byId('refresh-expected');
+  button.disabled = true;
+  byId('expected-status').textContent = 'Calculating expected inventory...';
+  try {
+    const response = await fetch('/api/inventory/expected',{cache:'no-store'});
+    const data = await response.json();
+    if (!response.ok) throw Error(data.error || 'Could not load expected inventory.');
+    expectedItems = data.items;
+    renderExpectedInventory();
+    byId('expected-status').textContent = 'Starting count 11/30/2026. ' + data.receiptCount +
+      ' receipts applied from 12/1/2026. Updated ' + new Date(data.calculatedAt).toLocaleString('en-US',{timeZone:'America/New_York'}) + '. Quantities shown in individual units.';
+  } catch (error) {
+    expectedItems = [];
+    renderExpectedInventory();
+    byId('expected-status').textContent = error.message;
+  } finally {
+    button.disabled = false;
+  }
+}
+byId('expected-search').oninput = renderExpectedInventory;
+byId('refresh-expected').onclick = loadExpectedInventory;
+byId('show-expected').onclick = () => {
+  if (!canViewExpected) return;
+  byId('physical-count').hidden = true;
+  byId('trim-checkout').hidden = true;
+  byId('expected-count').hidden = false;
+  byId('show-count').setAttribute('aria-pressed','false');
+  byId('show-checkout').setAttribute('aria-pressed','false');
+  byId('show-expected').setAttribute('aria-pressed','true');
+  loadExpectedInventory();
+};
+
 async function loadCheckout() {
   if (loadingCheckout) return;
   loadingCheckout = true;
   byId('checkout-status').textContent = 'Loading installers and receipts…';
   try {
     const data = await inventoryRequest();
+    canViewExpected = data.me.role === 'admin';
+    byId('show-expected').hidden = !canViewExpected;
     checkoutItems = data.catalog;
     presetPrices = data.priceDefaults.prices;
     presetEffectiveAt = data.priceDefaults.effectiveAt;
+    presetEffectiveByStock = data.priceDefaults.effectiveByStock || {};
     const select = byId('checkout-installer');
     const previous = select.value;
     select.replaceChildren();
@@ -573,12 +652,16 @@ async function loadCheckout() {
   }
 }
 byId('show-count').onclick = () => {
+  byId('expected-count').hidden = true;
+  byId('show-expected').setAttribute('aria-pressed','false');
   byId('physical-count').hidden = false;
   byId('trim-checkout').hidden = true;
   byId('show-count').setAttribute('aria-pressed','true');
   byId('show-checkout').setAttribute('aria-pressed','false');
 };
 byId('show-checkout').onclick = () => {
+  byId('expected-count').hidden = true;
+  byId('show-expected').setAttribute('aria-pressed','false');
   byId('physical-count').hidden = true;
   byId('trim-checkout').hidden = false;
   byId('show-count').setAttribute('aria-pressed','false');

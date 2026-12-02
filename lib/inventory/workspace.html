@@ -318,8 +318,8 @@ byId('export').onclick = () => {
 };
 const receiptList = new Map();
 const itemPrices = new Map();
-const presetPrices = {"FTGE15-12-White #08":350,"FTGE15-12-White #04":350,"FTGE15-12-Beige":350,"FTGE15-12-Clay":350,"FTGE15-12-Black":350,"FTGE15-12-Misc":350,"FTGE175-12-White #08":500,"FTGE175-12-White #04":500,"FTGE175-12-Beige":500,"FTGE175-12-Clay":500,"FTGE175-12-Black":500,"FTGE175-12-Misc":500,"UV09-White":650,"UV09-Tan":650,"UV09-Clay":650,"UV09-Bronze":650,"UV09-Black":650,"932WP-White":650,"932WP-Tan":650,"932WP-Clay":650,"932WP-Bronze":650,"932WP-Black":650};
-const presetEffectiveAt = "2026-12-01T19:19:36.309Z";
+let presetPrices = {};
+let presetEffectiveAt = '';
 function receiptDay(value) {
   const parts = new Intl.DateTimeFormat("en-US", {timeZone:"America/New_York",year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(new Date(value));
   const part = type => parts.find(part => part.type === type).value;
@@ -342,7 +342,7 @@ function rememberItemPrices() {
 }
 const checkoutForm = byId('checkout-form');
 const checkoutRows = byId('checkout-lines');
-const checkoutItems = items.map(item => ({...item, stock:item.stock || item.name}));
+let checkoutItems = items.map(item => ({...item, stock:item.stock || item.name}));
 const dollars = cents => new Intl.NumberFormat('en-US', { style:'currency', currency:'USD' }).format(cents/100);
 let checkoutId = '';
 let loadingCheckout = false;
@@ -379,7 +379,7 @@ function addCheckoutLine() {
   const price = element('input');
   price.type = 'number';
   price.required = true;
-  price.min = '0.01';
+  price.min = '0';
   price.max = '1000';
   price.step = '0.01';
   field(row, 'Unit price ($)', price);
@@ -457,6 +457,9 @@ async function loadCheckout() {
   byId('checkout-status').textContent = 'Loading installers and receipts…';
   try {
     const data = await inventoryRequest();
+    checkoutItems = data.catalog;
+    presetPrices = data.priceDefaults.prices;
+    presetEffectiveAt = data.priceDefaults.effectiveAt;
     const select = byId('checkout-installer');
     const previous = select.value;
     select.replaceChildren();

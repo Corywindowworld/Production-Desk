@@ -1,3 +1,4 @@
+import priceDefaults from '@/lib/inventory/prices.json';
 import {decodeInventoryReceiptPayload} from '@/lib/inventory/receipt-payload';
 import { z } from 'zod';
 import { database } from '@/db/raw';
@@ -14,7 +15,7 @@ const checkout = z.object({
   lines: z.array(z.object({
     stock: z.string().min(1).max(100),
     quantity: z.number().int().min(-100000).max(100000).refine(quantity => quantity !== 0, 'Quantity cannot be zero.'),
-    unitPriceCents: z.number().int().min(1).max(100000),
+    unitPriceCents: z.number().int().min(0).max(100000),
   }).strict()).min(1).max(inventoryItems.length),
 }).strict();
 
@@ -34,7 +35,7 @@ export async function GET(request: Request) {
     const db = database();
     const installers = await db.prepare("SELECT id, name FROM members WHERE role='installer' AND active=1 ORDER BY name, id").all();
     const receipts = await db.prepare('SELECT receipt_number::text, created_at, payload FROM production.inventory_trim_checkouts ORDER BY receipt_number DESC').all();
-    return Response.json({ installers: installers.results, receipts: receipts.results.map(receipt => ({...receipt, payload:decodeInventoryReceiptPayload(receipt.payload)})) }, { headers: responseHeaders });
+    return Response.json({ catalog:inventoryItems, priceDefaults, installers: installers.results, receipts: receipts.results.map(receipt => ({...receipt, payload:decodeInventoryReceiptPayload(receipt.payload)})) }, { headers: responseHeaders });
   } catch (error) {
     return failure(error);
   }

@@ -23,6 +23,7 @@ function api(db) {
   return load('app/api/inventory/route.ts',{
     '@/lib/inventory/receipt-payload':{decodeInventoryReceiptPayload:decode},
     '@/db/raw':{database:()=>db},
+    '@/lib/inventory/prices.json':{effectiveAt:'2026-12-02',prices:{}},
     '@/lib/access':{apiError,ApiError,sameOrigin:()=>{}},
     '@/lib/inventory/access':{inventoryAdmin:async()=>admin},
     '@/lib/inventory/items.json':[{stock:'White Caulk',name:'White Caulk'}],

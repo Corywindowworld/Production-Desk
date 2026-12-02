@@ -11,7 +11,7 @@ const receiptPayload = z.object({
     stock:z.string(),
     description:z.string(),
     quantity:z.number().int().refine(quantity => quantity !== 0),
-    unitPriceCents:z.number().int().positive(),
+    unitPriceCents:z.number().int().nonnegative(),
     totalCents:z.number().int(),
   }).passthrough()),
 }).passthrough();

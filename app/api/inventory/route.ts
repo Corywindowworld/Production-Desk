@@ -1,3 +1,4 @@
+import {historicalReceiptId,easternReceiptTime} from '@/lib/inventory/source-receipt';
 import priceDefaults from '@/lib/inventory/prices.json';
 import {decodeInventoryReceiptPayload} from '@/lib/inventory/receipt-payload';
 import { z } from 'zod';
@@ -10,6 +11,10 @@ const responseHeaders = { 'Cache-Control': 'private, no-store' };
 const checkout = z.object({
   id: z.string().uuid(),
   installerId: z.string().min(1).max(100),
+  sourceOrderNumber:z.string().regex(/^\d{1,20}$/).optional(),
+  sourceOccurredAt:z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2})?$/).optional(),
+  sourceIssuedBy:z.string().trim().min(1).max(100).optional(),
+  sourceNote:z.string().trim().max(1000).optional(),
   paymentMethod: z.literal('Payroll deduction').default('Payroll deduction'),
   reference: z.string().trim().max(100).default(''),
   lines: z.array(z.object({
@@ -49,6 +54,13 @@ export async function POST(request: Request) {
     const text = await request.text();
     if (text.length > 20000) throw new ApiError(413, 'Checkout is too large.');
     const input = checkout.parse(JSON.parse(text));
+    const historical=Boolean(input.sourceOrderNumber || input.sourceOccurredAt || input.sourceIssuedBy || input.sourceNote);
+    if(historical && admin.role!=='admin')throw new ApiError(403,'Only administrators can enter historical receipt details.');
+    if(historical && (!input.sourceOrderNumber || !input.sourceOccurredAt))throw new ApiError(400,'Enter the source order number and original receipt date/time.');
+    const receiptId=input.sourceOrderNumber ? historicalReceiptId(input.sourceOrderNumber) : input.id;
+    const occurredAt=input.sourceOccurredAt ? easternReceiptTime(input.sourceOccurredAt) : null;
+    const reference=input.sourceOrderNumber ? 'Legacy order #'+input.sourceOrderNumber : input.reference;
+
     if (admin.role === "installer" && input.installerId !== admin.id) throw new ApiError(403,"You can record materials only for your own account.");
     if (new Set(input.lines.map(line => line.stock)).size !== input.lines.length) {
       throw new ApiError(400, 'Combine quantities for duplicate material items.');
@@ -67,8 +79,8 @@ export async function POST(request: Request) {
     const totalCents = lines.reduce((total, line) => total + line.totalCents, 0);
 
     const receipt = await database().transaction(async tx => {
-      await tx.prepare('SELECT pg_advisory_xact_lock(620261215, hashtext(?))').bind(input.id).first();
-      const prior = await tx.prepare('SELECT receipt_number::text, created_at, created_by, payload FROM production.inventory_trim_checkouts WHERE id=?').bind(input.id).first();
+      await tx.prepare('SELECT pg_advisory_xact_lock(620261215, hashtext(?))').bind(receiptId).first();
+      const prior = await tx.prepare('SELECT receipt_number::text, created_at, created_by, payload FROM production.inventory_trim_checkouts WHERE id=?').bind(receiptId).first();
       if (prior) {
         const data = decodeInventoryReceiptPayload(prior.payload);
         const matchingLines = data.lines.length === lines.length && lines.every((line, index) =>
@@ -76,7 +88,7 @@ export async function POST(request: Request) {
           data.lines[index].unitPriceCents === line.unitPriceCents &&
           (data.lines[index].unitsPerQuantity ?? (line.stock === "White Caulk" ? 12 : 1)) === (line.unitsPerQuantity ?? 1));
         if (prior.created_by !== admin.id || data.installerId !== input.installerId ||
-            data.paymentMethod !== input.paymentMethod || data.reference !== input.reference || !matchingLines) {
+            data.paymentMethod !== input.paymentMethod || data.reference !== reference || (occurredAt && new Date(prior.created_at).toISOString() !== occurredAt) || !matchingLines) {
           throw new ApiError(409, 'This checkout was already saved. Review receipt history before recording another checkout.');
         }
         return { receipt_number: prior.receipt_number, created_at: prior.created_at, payload: data };
@@ -86,14 +98,19 @@ export async function POST(request: Request) {
       const payload = {
         installerId: input.installerId,
         installerName: installer.name,
-        issuedBy: admin.name,
+        issuedBy: input.sourceIssuedBy || admin.name,
         paymentMethod: input.paymentMethod,
-        reference: input.reference,
+        reference,
+        ...(historical ? {sourceOrderNumber:input.sourceOrderNumber,sourceNote:input.sourceNote || ""} : {}),
         lines,
         totalCents,
       };
+      if(occurredAt){
+        return tx.prepare('INSERT INTO production.inventory_trim_checkouts (id, created_at, created_by, payload) VALUES (?, ?::timestamptz, ?, ?::text::jsonb) RETURNING receipt_number::text, created_at, payload')
+          .bind(receiptId,occurredAt,admin.id,JSON.stringify(payload)).first();
+      }
       return tx.prepare('INSERT INTO production.inventory_trim_checkouts (id, created_by, payload) VALUES (?, ?, ?::text::jsonb) RETURNING receipt_number::text, created_at, payload')
-        .bind(input.id, admin.id, JSON.stringify(payload)).first();
+        .bind(receiptId, admin.id, JSON.stringify(payload)).first();
     });
     return Response.json({ receipt:{...receipt, payload:decodeInventoryReceiptPayload(receipt.payload)} }, { headers: responseHeaders });
   } catch (error) {

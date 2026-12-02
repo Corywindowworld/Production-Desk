@@ -56,6 +56,7 @@ select{font:inherit;border:1px solid #aabdd1;border-radius:7px;padding:9px;min-w
 
 
 </div>
+<details id="historical-receipt" hidden><summary>Historical receipt</summary><div class="metadata" style="padding:12px"><label>Source order number<input id="source-order" inputmode="numeric" maxlength="20"></label><label>Original receipt date/time (Eastern)<input id="source-occurred-at" type="datetime-local" step="1"></label><label>Originally issued by<input id="source-issued-by" maxlength="100"></label><label>Source note<input id="source-note" maxlength="1000"></label></div></details>
 <div id="checkout-lines"></div>
 <button type="button" id="add-trim">Add material item</button>
 <p>Total <strong id="checkout-total">$0.00</strong></p>
@@ -612,6 +613,7 @@ async function loadCheckout() {
   try {
     const data = await inventoryRequest();
     canViewExpected = data.me.role === 'admin';
+    byId('historical-receipt').hidden = !canViewExpected;
     byId('show-expected').hidden = !canViewExpected;
     checkoutItems = data.catalog;
     presetPrices = data.priceDefaults.prices;
@@ -698,6 +700,12 @@ checkoutForm.onsubmit = async event => {
   const body = {
     id:checkoutId, lines, installerId:byId('checkout-installer').value,
     paymentMethod:'Payroll deduction', reference:'',
+    ...(byId('source-order').value || byId('source-occurred-at').value ? {
+      sourceOrderNumber:byId('source-order').value,
+      sourceOccurredAt:byId('source-occurred-at').value,
+      ...(byId('source-issued-by').value ? {sourceIssuedBy:byId('source-issued-by').value} : {}),
+      ...(byId('source-note').value ? {sourceNote:byId('source-note').value} : {}),
+    } : {}),
   };
   const fields = byId('checkout-fields');
   fields.disabled = true;

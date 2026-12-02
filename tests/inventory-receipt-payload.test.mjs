@@ -16,11 +16,12 @@ const {decodeInventoryReceiptPayload:decode}=load('lib/inventory/receipt-payload
 const payload={installerId:'installer-1',installerName:'Test Installer',issuedBy:'Admin',paymentMethod:'Payroll deduction',reference:'',totalCents:1250,
   lines:[{stock:'White Caulk',description:'White Caulk (Box of 12)',quantity:2,unitPriceCents:625,totalCents:1250,unitsPerQuantity:12}]};
 const receipt={receipt_number:'1',created_at:'2026-12-01T14:00:00Z',payload:JSON.stringify(payload)};
-const admin={id:'admin-1',name:'Admin'};
+const admin={id:'admin-1',name:'Admin',role:'admin'};
 const apiError=e=>Response.json({error:e.message},{status:e.status||500});
 class ApiError extends Error {constructor(status,message){super(message);this.status=status;}}
 function api(db, member=admin) {
   return load('app/api/inventory/route.ts',{
+    '@/lib/inventory/source-receipt':load('lib/inventory/source-receipt.ts',{'@/lib/access':{ApiError}}),
     '@/lib/inventory/receipt-payload':{decodeInventoryReceiptPayload:decode},
     '@/db/raw':{database:()=>db},
     '@/lib/inventory/prices.json':{effectiveAt:'2026-12-02',prices:{}},
@@ -252,4 +253,19 @@ test('new white tube checkout records a single tube stock change',async()=>{
  assert.equal(saved.lines[0].inventoryQuantityChange,-3);
  assert.equal(saved.lines[0].description,'White Caulk (Tube)');
  assert.equal(saved.totalCents,525);
+});
+
+test('historical receipt timestamps use Eastern time and source IDs are stable',()=>{
+ const source=load('lib/inventory/source-receipt.ts',{'@/lib/access':{ApiError}});
+ assert.equal(source.easternReceiptTime('2026-12-01T09:19:23'),'2026-12-01T14:19:23.000Z');
+ assert.equal(source.easternReceiptTime('2026-07-01T09:19:23'),'2026-07-01T13:19:23.000Z');
+ assert.equal(source.historicalReceiptId('123'),source.historicalReceiptId('123'));
+ assert.notEqual(source.historicalReceiptId('123'),source.historicalReceiptId('124'));
+});
+test('installers cannot backdate receipts',async()=>{
+ const response=await api({},installer).POST(new Request('https://example.test/api/inventory',{method:'POST',body:JSON.stringify({
+ id:'eab6e988-cab5-48d4-92bf-1af93fd0e097',installerId:installer.id,sourceOrderNumber:'123',sourceOccurredAt:'2026-12-01T09:19:23',
+ lines:[{stock:'White Caulk',quantity:1,unitPriceCents:2100}]
+ })}));
+ assert.equal(response.status,403);
 });

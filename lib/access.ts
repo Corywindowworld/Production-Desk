@@ -8,7 +8,7 @@ export async function actor(request:Request):Promise<Member>{
  if(session.restricted||session.must_change)throw new ApiError(428,'Change your temporary password before accessing the app.');
  const serviceRole=['service_tech','service_manager'].includes(session.role);
  const path=new URL(request.url).pathname;
- if(serviceRole&&path.startsWith('/api/')&&!['/api/service','/api/location','/api/location/share','/api/location/device','/api/me','/api/preferences','/api/team/profile','/api/notifications','/api/push'].some(p=>path===p||path.startsWith(p+'/'))&&path!=='/api/attachments')throw new ApiError(403,'Use the Service Desk for this account.');
+ if(serviceRole&&path.startsWith('/api/')&&!['/api/inventory','/api/service','/api/location','/api/location/share','/api/location/device','/api/me','/api/preferences','/api/team/profile','/api/notifications','/api/push'].some(p=>path===p||path.startsWith(p+'/'))&&path!=='/api/attachments')throw new ApiError(403,'Use the Service Desk for this account.');
  const {id,email,name,role,supervisor_id,can_edit_jobs,can_score_all_installers,active}=session;
  return {id,email,name,role,supervisor_id,can_edit_jobs,can_score_all_installers,active};
 }

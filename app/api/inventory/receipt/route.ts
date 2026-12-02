@@ -1,12 +1,12 @@
 import {decodeInventoryReceiptPayload} from '@/lib/inventory/receipt-payload';
 import {database} from '@/db/raw';
 import {apiError, ApiError} from '@/lib/access';
-import {inventoryAdmin} from '@/lib/inventory/access';
+import {inventoryMember, canReadInventoryReceipt} from '@/lib/inventory/access';
 import {materialReceiptHtml, materialReceiptPdf} from '@/lib/inventory/receipt';
 
 export async function GET(request: Request) {
   try {
-    await inventoryAdmin(request);
+    const member = await inventoryMember(request);
     const params = new URL(request.url).searchParams;
     const number = params.get('number') || '';
     if (!/^\d{1,19}$/.test(number)) throw new ApiError(400, 'Choose a valid receipt number.');
@@ -14,6 +14,7 @@ export async function GET(request: Request) {
       .bind(number).first();
     if (!receipt) throw new ApiError(404, 'Receipt not found.');
     receipt.payload = decodeInventoryReceiptPayload(receipt.payload);
+    if (!canReadInventoryReceipt(member,receipt.payload)) throw new ApiError(403,"You can view only receipts assigned to your account.");
     const headers = {'Cache-Control':'private, no-store', 'X-Content-Type-Options':'nosniff'};
     if (params.get('format') === 'pdf') {
       return new Response(Buffer.from(await materialReceiptPdf(receipt)), {headers:{

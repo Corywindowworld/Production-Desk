@@ -3,7 +3,7 @@ import {decodeInventoryReceiptPayload} from '@/lib/inventory/receipt-payload';
 import { z } from 'zod';
 import { database } from '@/db/raw';
 import { apiError, ApiError, sameOrigin } from '@/lib/access';
-import { inventoryAdmin } from '@/lib/inventory/access';
+import { inventoryMember, canReadInventoryReceipt } from '@/lib/inventory/access';
 import inventoryItems from '@/lib/inventory/items.json';
 
 const responseHeaders = { 'Cache-Control': 'private, no-store' };
@@ -31,11 +31,11 @@ function failure(error: unknown) {
 
 export async function GET(request: Request) {
   try {
-    await inventoryAdmin(request);
+    const member = await inventoryMember(request);
     const db = database();
     const installers = await db.prepare("SELECT id, name FROM members WHERE role='installer' AND active=1 ORDER BY name, id").all();
     const receipts = await db.prepare('SELECT receipt_number::text, created_at, payload FROM production.inventory_trim_checkouts ORDER BY receipt_number DESC').all();
-    return Response.json({ catalog:inventoryItems, priceDefaults, installers: installers.results, receipts: receipts.results.map(receipt => ({...receipt, payload:decodeInventoryReceiptPayload(receipt.payload)})) }, { headers: responseHeaders });
+    return Response.json({ me:{id:member.id,role:member.role}, catalog:inventoryItems, priceDefaults, installers: installers.results.filter(installer => member.role !== "installer" || installer.id === member.id), receipts: receipts.results.map(receipt => ({...receipt, payload:decodeInventoryReceiptPayload(receipt.payload)})).filter(receipt => canReadInventoryReceipt(member,receipt.payload)) }, { headers: responseHeaders });
   } catch (error) {
     return failure(error);
   }
@@ -44,10 +44,11 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   try {
     sameOrigin(request);
-    const admin = await inventoryAdmin(request);
+    const admin = await inventoryMember(request);
     const text = await request.text();
     if (text.length > 20000) throw new ApiError(413, 'Checkout is too large.');
     const input = checkout.parse(JSON.parse(text));
+    if (admin.role === "installer" && input.installerId !== admin.id) throw new ApiError(403,"You can record materials only for your own account.");
     if (new Set(input.lines.map(line => line.stock)).size !== input.lines.length) {
       throw new ApiError(400, 'Combine quantities for duplicate material items.');
     }

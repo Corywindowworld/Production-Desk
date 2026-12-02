@@ -311,9 +311,9 @@ export default function LiveOperations() {
       setData(d);
       setTab((prev) =>
         d.me.role === "installer" &&
-        !["Overview", "Schedule", "Settings"].includes(prev)
+        !["Overview", "Schedule", "Inventory", "Settings"].includes(prev)
           ? "Overview"
-          : ["Connections", "Inventory"].includes(prev) && d.me.role !== "admin"
+          : ["Connections"].includes(prev) && d.me.role !== "admin"
             ? "Overview"
             : prev,
       );
@@ -426,7 +426,8 @@ export default function LiveOperations() {
           ["Installers", UsersRound],
         ]
       : []),
-    ...(me.role === "admin" ? [["Inventory", Package], ["Connections", Plug]] : []),
+    ["Inventory", Package],
+    ...(me.role === "admin" ? [["Connections", Plug]] : []),
     ["Settings", Settings],
   ];
   const approvals = jobs.filter(
@@ -718,7 +719,7 @@ export default function LiveOperations() {
               )}
             </>
           )}
-          {tab === "Inventory" && me.role === "admin" && (
+          {tab === "Inventory" && (
             <InventoryWorkspace />
           )}
           {tab === "Map" && <MapDashboard />}

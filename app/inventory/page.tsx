@@ -1,10 +1,9 @@
-import { redirect } from 'next/navigation';
-import { pageMember } from '@/lib/page-access';
+import {pageMember} from '@/lib/page-access';
+import {InventoryWorkspace} from '@/components/inventory-workspace';
 
 export const dynamic = 'force-dynamic';
 
 export default async function InventoryPage() {
-  const member = await pageMember('/inventory');
-  if (member.role !== 'admin') redirect('/');
-  redirect("/?tab=Inventory");
+  await pageMember('/inventory');
+  return <main className="workspace"><a href="/">Back to dashboard</a><h1>Inventory</h1><InventoryWorkspace /></main>;
 }

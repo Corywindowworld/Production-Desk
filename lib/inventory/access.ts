@@ -1,7 +1,7 @@
-import { actor, ApiError } from '@/lib/access';
+import {actor, type Member} from '@/lib/access';
 
-export async function inventoryAdmin(request: Request) {
-  const member = await actor(request);
-  if (member.role !== 'admin') throw new ApiError(403, 'Administrator access required.');
-  return member;
+export const inventoryMember = actor;
+
+export function canReadInventoryReceipt(member: Member, payload: {installerId: string}) {
+  return member.role !== 'installer' || payload.installerId === member.id;
 }

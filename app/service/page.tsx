@@ -14,7 +14,7 @@ export default async function ServicePage() {
  if (!serviceDeskEnabled) {
   if (!serviceAccount) redirect('/');
   return <main className="accounts-page">
-   <h1>Service Desk is temporarily unavailable</h1>
+   <h1>Service Desk is temporarily unavailable</h1><a href="/inventory">Inventory</a>
    <SignOutButton />
   </main>;
  }

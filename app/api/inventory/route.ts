@@ -1,3 +1,4 @@
+import {isCaulkingStock} from '@/lib/inventory/caulk';
 import {historicalReceiptId,easternReceiptTime} from '@/lib/inventory/source-receipt';
 import priceDefaults from '@/lib/inventory/prices.json';
 import {decodeInventoryReceiptPayload} from '@/lib/inventory/receipt-payload';
@@ -69,12 +70,15 @@ export async function POST(request: Request) {
     const lines = input.lines.map(line => {
       const item = inventoryItems.find(item => item.stock === line.stock);
       if (!item) throw new ApiError(400, 'Choose a valid material stock number.');
-      const unitsPerQuantity = line.stock === 'White Caulk' ? (line.unitsPerQuantity ?? 12) : 1;
-      if (line.stock !== 'White Caulk' && line.unitsPerQuantity === 12) throw new ApiError(400,'Only white caulk is sold by box.');
-      const unitLabel = line.stock === 'White Caulk' ? (unitsPerQuantity === 12 ? ' (Box of 12)' : ' (Tube)') : '';
-      return { ...line, ...(line.stock === 'White Caulk' ? {unitsPerQuantity} : {}),
+      const caulking = isCaulkingStock(line.stock);
+      // Preserve legacy colored-caulk receipts that predate explicit unit selection.
+      const unitsPerQuantity = caulking ? (line.unitsPerQuantity ?? (line.stock === 'White Caulk' ? 12 : 1)) : 1;
+      const unitPriceCents = caulking && !historical ? (unitsPerQuantity === 12 ? 2100 : 175) : line.unitPriceCents;
+      if (!caulking && line.unitsPerQuantity === 12) throw new ApiError(400,'Choose a box unit only for caulking items.');
+      const unitLabel = caulking ? (unitsPerQuantity === 12 ? ' (Box of 12)' : ' (Tube)') : '';
+      return { ...line, unitPriceCents, ...(caulking ? {unitsPerQuantity} : {}),
         description: item.name + unitLabel + (line.quantity < 0 ? " (Return)" : ""),
-        inventoryQuantityChange: -line.quantity * unitsPerQuantity, totalCents: line.quantity * line.unitPriceCents };
+        inventoryQuantityChange: -line.quantity * unitsPerQuantity, totalCents: line.quantity * unitPriceCents };
     });
     const totalCents = lines.reduce((total, line) => total + line.totalCents, 0);
 

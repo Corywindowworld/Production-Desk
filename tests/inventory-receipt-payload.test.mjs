@@ -13,21 +13,22 @@ function load(file, stubs={}) {
   return mod.exports;
 }
 const {decodeInventoryReceiptPayload:decode}=load('lib/inventory/receipt-payload.ts');
-const payload={installerId:'installer-1',installerName:'Test Installer',issuedBy:'Admin',paymentMethod:'Payroll deduction',reference:'',totalCents:1250,
-  lines:[{stock:'White Caulk',description:'White Caulk (Box of 12)',quantity:2,unitPriceCents:625,totalCents:1250,unitsPerQuantity:12}]};
+const payload={installerId:'installer-1',installerName:'Test Installer',issuedBy:'Admin',paymentMethod:'Payroll deduction',reference:'',totalCents:4200,
+  lines:[{stock:'White Caulk',description:'White Caulk (Box of 12)',quantity:2,unitPriceCents:2100,totalCents:4200,unitsPerQuantity:12}]};
 const receipt={receipt_number:'1',created_at:'2026-12-01T14:00:00Z',payload:JSON.stringify(payload)};
 const admin={id:'admin-1',name:'Admin',role:'admin'};
 const apiError=e=>Response.json({error:e.message},{status:e.status||500});
 class ApiError extends Error {constructor(status,message){super(message);this.status=status;}}
 function api(db, member=admin) {
   return load('app/api/inventory/route.ts',{
+    '@/lib/inventory/caulk':load('lib/inventory/caulk.ts',{'@/lib/inventory/items.json':JSON.parse(readFileSync('lib/inventory/items.json','utf8'))}),
     '@/lib/inventory/source-receipt':load('lib/inventory/source-receipt.ts',{'@/lib/access':{ApiError}}),
     '@/lib/inventory/receipt-payload':{decodeInventoryReceiptPayload:decode},
     '@/db/raw':{database:()=>db},
     '@/lib/inventory/prices.json':{effectiveAt:'2026-12-02',prices:{}},
     '@/lib/access':{apiError,ApiError,sameOrigin:()=>{}},
     '@/lib/inventory/access':load('lib/inventory/access.ts',{'@/lib/access':{actor:async()=>member,ApiError}}),
-    '@/lib/inventory/items.json':[{stock:'White Caulk',name:'White Caulk'}],
+    '@/lib/inventory/items.json':JSON.parse(readFileSync('lib/inventory/items.json','utf8')),
   });
 }
 test('decodes object, JSON text, and double-encoded legacy receipts without changing prices',()=>{
@@ -40,7 +41,7 @@ test('history returns decoded line items so saved-price lookup can iterate',asyn
   const response=await api(db).GET(new Request('https://example.test/api/inventory'));
   assert.equal(response.status,200);
   const body=await response.json();
-  assert.equal(body.receipts[0].payload.lines[0].unitPriceCents,625);
+  assert.equal(body.receipts[0].payload.lines[0].unitPriceCents,2100);
   assert.equal([...body.receipts[0].payload.lines].length,1);
 });
 for (const retry of [false,true]) test(retry?'retries decode existing receipts and preserve duplicate protection':'new checkout returns decoded receipt and inserts JSON through text cast',async()=>{
@@ -268,4 +269,33 @@ test('installers cannot backdate receipts',async()=>{
  lines:[{stock:'White Caulk',quantity:1,unitPriceCents:2100}]
  })}));
  assert.equal(response.status,403);
+});
+
+test('every caulking item charges the selected box or tube price and records tube movements',async()=>{
+ const catalog=JSON.parse(readFileSync('lib/inventory/items.json','utf8'));
+ const caulking=catalog.filter(item=>/caulk/i.test(item.name));
+ assert.equal(caulking.length,11);
+ for(const item of caulking){
+  for(const unitsPerQuantity of [12,1]){
+   for(const quantity of [2,-1]){
+    let saved;
+    const db={transaction:async fn=>fn(db),prepare:sql=>({first:async()=>null,bind(...args){return {first:async()=>{
+     if(sql.includes('SELECT name FROM members'))return {name:payload.installerName};
+     if(sql.startsWith('INSERT')){saved=JSON.parse(args[2]);return {...receipt,payload:saved};}
+     return null;
+    }};}})};
+    const response=await api(db).POST(new Request('https://example.test/api/inventory',{method:'POST',body:JSON.stringify({
+     id:'eab6e988-cab5-48d4-92bf-1af93fd0e097',installerId:payload.installerId,
+     lines:[{stock:item.stock,quantity,unitPriceCents:0,unitsPerQuantity}]
+    })}));
+    assert.equal(response.status,200,item.stock);
+    const price=unitsPerQuantity===12?2100:175;
+    assert.equal(saved.lines[0].unitPriceCents,price);
+    assert.equal(saved.lines[0].unitsPerQuantity,unitsPerQuantity);
+    assert.equal(saved.lines[0].inventoryQuantityChange,-quantity*unitsPerQuantity);
+    assert.equal(saved.totalCents,quantity*price);
+    assert.ok(saved.lines[0].description.includes(unitsPerQuantity===12?'Box of 12':'Tube'));
+   }
+  }
+ }
 });

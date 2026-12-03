@@ -1,3 +1,4 @@
+import { InstallerMeetingNotice } from '@/components/installer-meeting-notice';
 import type { Metadata, Viewport } from "next";
 import "./globals.css";
 import {AccountTheme} from "@/components/account-theme";
@@ -21,7 +22,7 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en">
-      <body className="antialiased"><AccountTheme>{children}</AccountTheme></body>
+      <body className="antialiased"><AccountTheme>{children}<InstallerMeetingNotice/></AccountTheme></body>
     </html>
   );
 }

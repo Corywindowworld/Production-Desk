@@ -16,6 +16,7 @@ const {decodeInventoryReceiptPayload:decode}=load('lib/inventory/receipt-payload
 const payload={installerId:'installer-1',installerName:'Test Installer',issuedBy:'Admin',paymentMethod:'Payroll deduction',reference:'',totalCents:4200,
   lines:[{stock:'White Caulk',description:'White Caulk (Box of 12)',quantity:2,unitPriceCents:2100,totalCents:4200,unitsPerQuantity:12}]};
 const receipt={receipt_number:'1',created_at:'2026-12-01T14:00:00Z',payload:JSON.stringify(payload)};
+const signature=[[[12,24],[32,60],[91,40]]];
 const admin={id:'admin-1',name:'Admin',role:'admin'};
 const apiError=e=>Response.json({error:e.message},{status:e.status||500});
 class ApiError extends Error {constructor(status,message){super(message);this.status=status;}}
@@ -48,11 +49,11 @@ for (const retry of [false,true]) test(retry?'retries decode existing receipts a
   let inserted=false;
   const db={transaction:async fn=>fn(db),prepare:sql=>({bind(...args){return {first:async()=>{
     if(sql.includes('WHERE id=?') && sql.includes('inventory_trim_checkouts'))return retry?{...receipt,created_by:admin.id}:null;
-    if(sql.includes('SELECT name FROM members'))return {name:payload.installerName};
-    if(sql.startsWith('INSERT')){assert.ok(sql.includes('?::text::jsonb'));assert.deepEqual(JSON.parse(args[2]),{...payload,lines:payload.lines.map(line=>({...line,inventoryQuantityChange:-line.quantity * (line.unitsPerQuantity ?? 1)}))});inserted=true;return receipt;}
+    if(sql.includes('SELECT name, role FROM members'))return {name:payload.installerName,role:'installer'};
+    if(sql.startsWith('INSERT')){assert.ok(sql.includes('?::text::jsonb'));assert.deepEqual(JSON.parse(args[2]),{...payload,signature,lines:payload.lines.map(line=>({...line,inventoryQuantityChange:-line.quantity * (line.unitsPerQuantity ?? 1)}))});inserted=true;return receipt;}
     return null;
   }};},first:async()=>null})};
-  const response=await api(db).POST(new Request('https://example.test/api/inventory',{method:'POST',body:JSON.stringify({id:'eab6e988-cab5-48d4-92bf-1af93fd0e097',installerId:payload.installerId,lines:payload.lines.map(({stock,quantity,unitPriceCents})=>({stock,quantity,unitPriceCents}))})}));
+  const response=await api(db).POST(new Request('https://example.test/api/inventory',{method:'POST',body:JSON.stringify({id:'eab6e988-cab5-48d4-92bf-1af93fd0e097',installerId:payload.installerId,signature,lines:payload.lines.map(({stock,quantity,unitPriceCents})=>({stock,quantity,unitPriceCents}))})}));
   assert.equal(response.status,200);
   assert.deepEqual((await response.json()).receipt.payload,payload);
   assert.equal(inserted,!retry);
@@ -242,12 +243,12 @@ test('expected caulk counts combine legacy white boxes, individual tubes, and co
 test('new white tube checkout records a single tube stock change',async()=>{
  let saved;
  const db={transaction:async fn=>fn(db),prepare:sql=>({first:async()=>null,bind(...args){return {first:async()=>{
-  if(sql.includes('SELECT name FROM members'))return {name:payload.installerName};
+  if(sql.includes('SELECT name, role FROM members'))return {name:payload.installerName,role:'installer'};
   if(sql.startsWith('INSERT')){saved=JSON.parse(args[2]);return {...receipt,payload:saved};}
   return null;
  }};}})};
  const response=await api(db).POST(new Request('https://example.test/api/inventory',{method:'POST',body:JSON.stringify({
-  id:'eab6e988-cab5-48d4-92bf-1af93fd0e097',installerId:payload.installerId,
+  id:'eab6e988-cab5-48d4-92bf-1af93fd0e097',installerId:payload.installerId,signature,
   lines:[{stock:'White Caulk',quantity:3,unitPriceCents:175,unitsPerQuantity:1}]
  })}));
  assert.equal(response.status,200);
@@ -280,12 +281,12 @@ test('every caulking item charges the selected box or tube price and records tub
    for(const quantity of [2,-1]){
     let saved;
     const db={transaction:async fn=>fn(db),prepare:sql=>({first:async()=>null,bind(...args){return {first:async()=>{
-     if(sql.includes('SELECT name FROM members'))return {name:payload.installerName};
+     if(sql.includes('SELECT name, role FROM members'))return {name:payload.installerName,role:'installer'};
      if(sql.startsWith('INSERT')){saved=JSON.parse(args[2]);return {...receipt,payload:saved};}
      return null;
     }};}})};
     const response=await api(db).POST(new Request('https://example.test/api/inventory',{method:'POST',body:JSON.stringify({
-     id:'eab6e988-cab5-48d4-92bf-1af93fd0e097',installerId:payload.installerId,
+     id:'eab6e988-cab5-48d4-92bf-1af93fd0e097',installerId:payload.installerId,signature,
      lines:[{stock:item.stock,quantity,unitPriceCents:0,unitsPerQuantity}]
     })}));
     assert.equal(response.status,200,item.stock);
@@ -298,4 +299,36 @@ test('every caulking item charges the selected box or tube price and records tub
    }
   }
  }
+});
+
+test('staff issues keep inventory movements at zero cost and installers sign each new receipt',async()=>{
+  const render=load('lib/inventory/receipt.ts',{'@/lib/certificate-logo':load('lib/certificate-logo.ts')});
+  for (const role of ['admin','supervisor','installer']) {
+    const db={transaction:fn=>fn(db),prepare:sql=>({bind:(...args)=>({first:async()=>{
+      if (sql.includes('FROM members')) return {role,name:'Recipient'};
+      if (sql.startsWith('INSERT')) return {...receipt,payload:JSON.parse(args[2])};
+      return null;
+    }})})};
+    const submit=ink=>api(db).POST(new Request('https://example.test/api/inventory',{method:'POST',body:JSON.stringify({
+      id:'eab6e988-cab5-48d4-92bf-1af93fd0e097',installerId:'recipient',signature:ink,
+      lines:[{stock:'Clear Caulk',quantity:2,unitsPerQuantity:12,unitPriceCents:2100},
+             {stock:'UV09-White',quantity:-1,unitPriceCents:650}]
+    })}));
+    if (role==='installer') assert.equal((await submit()).status,400);
+    const response=await submit(role==='installer'?signature:undefined);
+    assert.equal(response.status,200);
+    const saved=(await response.json()).receipt;
+    assert.deepEqual(saved.payload.lines.map(line=>line.inventoryQuantityChange),[-24,1]);
+    if (role==='installer') {
+      assert.deepEqual(saved.payload.signature,signature);
+      assert.equal(saved.payload.totalCents,3550);
+      assert.match(render.materialReceiptHtml(saved),/polyline points="12,24 32,60 91,40"/);
+    } else {
+      assert.equal(saved.payload.noCharge,true);
+      assert.equal(saved.payload.totalCents,0);
+      assert.ok(saved.payload.lines.every(line=>line.unitPriceCents===0));
+      assert.match(render.materialReceiptHtml(saved),/No charge/);
+    }
+    assert.ok((await render.materialReceiptPdf(saved)).length>500);
+  }
 });

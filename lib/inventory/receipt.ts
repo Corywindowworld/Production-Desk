@@ -7,20 +7,26 @@ const money = (cents: number) => new Intl.NumberFormat('en-US',{style:'currency'
 const date = (value: string) => new Date(value).toLocaleString('en-US',{timeZone:'America/New_York'});
 type Receipt = {
   receipt_number: string; created_at: string;
-  payload: {installerName:string; issuedBy:string; totalCents:number;
+  payload: {noCharge?:boolean; signature?:number[][][]; installerName:string; issuedBy:string; totalCents:number;
     lines:{stock:string;description:string;quantity:number;unitPriceCents:number;totalCents:number}[]};
 };
 
 export function materialReceiptHtml(receipt: Receipt) {
   const data = receipt.payload;
+  const signature = data.signature?.map(stroke => {
+    const points = stroke.map(([x,y]) => Number(x) + ',' + Number(y)).join(' ');
+    return '<polyline points="' + points + '" fill="none" stroke="#172b41" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>';
+  }).join('');
   return `<!doctype html><html><head><meta charset="utf-8"><title>Material Receipt ${esc(receipt.receipt_number)}</title>
 <style>@page{size:letter portrait;margin:.65in}*{box-sizing:border-box}html,body{margin:0;padding:0;background:#fff;color:#111;font:11pt Arial,sans-serif}.sheet{width:100%;max-width:8.5in;margin:0 auto;padding:.3in}.title{text-align:center;font-family:Georgia,serif;font-size:21pt;margin:0 0 5px}.subtitle{text-align:center;font-weight:bold;margin:0 0 16px}.logo{float:left;width:38px;height:38px;margin-right:10px}.top{clear:both;display:grid;grid-template-columns:1.25fr 1fr;gap:10px 14px;margin:14px 0 20px;font-size:12pt;line-height:1.35}.field{border-bottom:1px solid #111;padding:4px 0;overflow-wrap:anywhere;min-width:0}.prominent{font-size:14pt;font-weight:700}table{width:100%;border-collapse:collapse;table-layout:fixed}thead{display:table-header-group}th,td{border-bottom:1px solid #bbb;padding:7px 5px;vertical-align:top;text-align:left;overflow-wrap:anywhere}th{border-top:2px solid #222;border-bottom:1px solid #222}tr{break-inside:avoid}.number{text-align:right}.total{border-top:2px solid #222;margin-top:16px;padding-top:10px;text-align:right;font-size:14pt;font-weight:bold;break-inside:avoid}.small{font-size:10pt;color:#444;margin-top:20px}.footer{border-top:1px solid #555;padding-top:6px}@media print{.sheet{width:100%;max-width:7.2in;padding:.2in;margin:0 auto}html,body{width:auto;overflow:visible}}</style></head><body><main class="sheet">
 <img class="logo" alt="Window World" src="data:image/png;base64,${certificateLogoPng}">
 <h1 class="title">Window World Material Receipt</h1><p class="subtitle">TAMPA BAY</p>
-<div class="top"><div class="field prominent">Installer: ${esc(data.installerName)}</div><div class="field">Issued by: ${esc(data.issuedBy)}</div><div class="field">Date: ${esc(date(receipt.created_at))}</div></div>
+<div class="top"><div class="field prominent">${data.noCharge ? 'Issued to' : 'Installer'}: ${esc(data.installerName)}</div><div class="field">Issued by: ${esc(data.issuedBy)}</div><div class="field">Date: ${esc(date(receipt.created_at))}</div></div>
 <table><colgroup><col style="width:22%"><col style="width:36%"><col style="width:10%"><col style="width:16%"><col style="width:16%"></colgroup><thead><tr><th>Stock #</th><th>Material</th><th class="number">Qty</th><th class="number">Unit price</th><th class="number">Amount</th></tr></thead><tbody>
 ${data.lines.map(line=>`<tr><td>${esc(line.stock)}</td><td>${esc(line.description)}</td><td class="number">${esc(line.quantity)}</td><td class="number">${money(line.unitPriceCents)}</td><td class="number">${money(line.totalCents)}</td></tr>`).join('')}
-</tbody></table><p class="total">Total: ${money(data.totalCents)}</p><p class="small footer">Production Desk &middot; Material checkout receipt &middot; Record #${esc(receipt.receipt_number)}</p></main></body></html>`;
+</tbody></table><p class="total">Total: ${money(data.totalCents)}</p>${data.noCharge ? '<p>No charge</p>' : ''}
+${signature ? '<div style="break-inside:avoid"><svg style="display:block;width:275px;max-width:100%" viewBox="0 0 640 180">' + signature + '</svg>Installer signature &mdash; ' + esc(data.installerName) + '</div>' : ''}
+<p class="small footer">Production Desk &middot; Material checkout receipt &middot; Record #${esc(receipt.receipt_number)}</p></main></body></html>`;
 }
 
 export async function materialReceiptPdf(receipt: Receipt) {
@@ -52,7 +58,7 @@ export async function materialReceiptPdf(receipt: Receipt) {
     text(title,(612-serif.widthOfTextAtSize(title,21))/2,744,21,serif);
     text('TAMPA BAY',268,716,10,bold);
     y=680;
-    for (const [label,value] of [['Installer',receipt.payload.installerName],['Issued by',receipt.payload.issuedBy],['Date',date(receipt.created_at)]]) {
+    for (const [label,value] of [[receipt.payload.noCharge ? 'Issued to' : 'Installer',receipt.payload.installerName],['Issued by',receipt.payload.issuedBy],['Date',date(receipt.created_at)]]) {
       for (const line of wrap(label+': '+value,516,11)) {text(line,left,y,11);y-=15;}
     }
     y-=12;rule(y);
@@ -72,9 +78,19 @@ export async function materialReceiptPdf(receipt: Receipt) {
       text(value,end-regular.widthOfTextAtSize(value,10),y-6);
     y-=height;rule(y);
   }
-  if (y<115) next();
+  if (y < (receipt.payload.signature ? 215 : 115)) next();
   y-=20;const total='Total: '+money(receipt.payload.totalCents);
   text(total,right-bold.widthOfTextAtSize(total,14),y,14,bold);
+  if (receipt.payload.noCharge) text('No charge',left,y,12,bold);
+  if (receipt.payload.signature) {
+    const point = ([x,dy]:number[]) => ({x:left+x*0.4, y:y-24-dy*0.4});
+    for (const stroke of receipt.payload.signature) {
+      for (let i=1; i<stroke.length; i++) {
+        page.drawLine({start:point(stroke[i-1]), end:point(stroke[i]), thickness:1.2});
+      }
+    }
+    text('Installer signature',left,y-100,10,bold);
+  }
   footer();
   return pdf.save();
 }

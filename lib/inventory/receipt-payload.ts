@@ -1,6 +1,8 @@
 import {z} from 'zod';
 
 const receiptPayload = z.object({
+  noCharge:z.boolean().optional(),
+  signature:z.array(z.array(z.array(z.number()))).optional(),
   installerId:z.string(),
   installerName:z.string(),
   issuedBy:z.string(),

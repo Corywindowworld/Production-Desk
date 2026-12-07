@@ -535,7 +535,7 @@ function addCheckoutLine() {
   quantity.min = '-100000';
   quantity.oninput = () => quantity.setCustomValidity(Number(quantity.value) === 0 ? 'Enter a quantity other than zero.' : '');
   quantity.max = '100000';
-  quantity.value = '1';
+  quantity.autocomplete = 'off';
   field(row, 'Quantity', quantity);
   const price = element('input');
   price.type = 'number';

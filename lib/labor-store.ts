@@ -104,7 +104,11 @@ export async function laborAction(m:Member,input:any){
      const approvedReport = approvedWithoutCertificate ? null : j.operations.report;
      fail(typeof v.truckInspected==='boolean','Answer Yes or No: Did you inspect the installers truck?');
      fail(v.approvedUnits?.length===sheet.lines.length,'Review every requested labor line.');
-     const lines=sheet.lines.map((l:any,i:number)=>({...l,actual:v.approvedUnits![i]}));
+     // Keep the submitted and original lines intact for review and adjustment history.
+     const lines=sheet.lines.map((line:any,i:number)=>{
+       const actual=v.approvedUnits![i];
+       return {...line,contract:actual,actual};
+     });
      fail(lines.every((l:any,i:number)=>l.actual<=sheet.lines[i].actual),'Approved units cannot exceed requested units. Return the sheet for correction.');
      fail(lines.every((l:any,i:number)=>l.actual===sheet.lines[i].actual)||v.note,'Explain adjustments or denied labor.');
      const chargebackTo = v.chargebackTo ?? (input.formFields === undefined ? sheet.formFields?.chargebackTo : formFields.parse(input.formFields).chargebackTo) ?? sheet.chargebackTo ?? [];

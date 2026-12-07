@@ -4332,6 +4332,10 @@ test('assigned installers create blank service labor, save partial drafts and su
  await pg.query('UPDATE production.members SET profile_details=$1::jsonb WHERE id=$2',[JSON.stringify({savedDrawnSignature:signature}),fs.id]);
  await laborAction(fs,{action:'review',jobId:id,version:saved.version,sheetId:sheet.id,approve:true,truckInspected:false,approvedUnits:[2],note:''});
  saved=await current();assert.equal(saved.operations.laborSheets[0].approvedTotal,100);assert.equal(saved.operations.laborSheets[0].approvedLines[0].extra,false);
+ const approvedSheet=saved.operations.laborSheets[0];
+ assert.equal(approvedSheet.approvedLines[0].contract,2);
+ assert.equal(approvedSheet.approvedLines[0].actual,2);
+ assert.equal(approvedSheet.lines[0].contract,0);
  const packets=await batchData(pa);const entry=packets.jobs.find(r=>r.laborId===sheet.id);assert.equal(entry.status,'Service');assert.deepEqual(entry.missing,[]);
  const batch=await batchAction(pa,{items:[{jobId:id,laborId:sheet.id}]});assert.ok((await batchData(pa,batch.id)).pdf_base64.startsWith('JVBER'));
 });

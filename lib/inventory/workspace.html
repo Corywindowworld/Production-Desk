@@ -503,58 +503,7 @@ materialPicker.onclick = event => {
 
 const recipient = byId('checkout-installer');
 const noChargeCheckout = () => recipient.selectedOptions[0]?.dataset.noCharge === 'true';
-const signing = element('div');
-const pad = element('canvas');
-pad.width = 640;
-pad.height = 180;
-pad.style.cssText = 'display:block;max-width:100%;width:420px;touch-action:none;border:1px solid #aabdd1;border-radius:8px;margin:8px 0;background:white';
-pad.setAttribute('aria-label','Installer signature');
-const clearInk = element('button','Clear signature');
-clearInk.type = 'button';
-const signer = element('strong');
-signing.append(signer,pad,clearInk);
-byId('save-checkout').before(signing);
-const strokes = [];
-let activePointer = null;
-function clearSignature() {
-  activePointer = null;
-  strokes.length = 0;
-  pad.getContext('2d').clearRect(0,0,pad.width,pad.height);
-}
-clearInk.onclick = clearSignature;
-function inkPoint(event) {
-  const rect = pad.getBoundingClientRect();
-  return [Math.max(0,Math.min(640,Math.round((event.clientX-rect.left)*640/rect.width))),
-          Math.max(0,Math.min(180,Math.round((event.clientY-rect.top)*180/rect.height)))];
-}
-pad.onpointerdown = event => {
-  if (activePointer !== null || event.button !== 0 || strokes.length >= 100) return;
-  activePointer = event.pointerId;
-  pad.setPointerCapture(activePointer);
-  strokes.push([inkPoint(event)]);
-};
-pad.onpointermove = event => {
-  if (event.pointerId !== activePointer) return;
-  const stroke = strokes.at(-1);
-  const [x,y] = inkPoint(event);
-  const [px,py] = stroke.at(-1);
-  if (x === px && y === py || stroke.length >= 3000) return;
-  stroke.push([x,y]);
-  const ctx = pad.getContext('2d');
-  ctx.beginPath();
-  ctx.moveTo(px,py);
-  ctx.lineTo(x,y);
-  ctx.lineWidth = 3;
-  ctx.lineCap = 'round';
-  ctx.stroke();
-};
-pad.onlostpointercapture = event => {
-  if (event.pointerId === activePointer) activePointer = null;
-};
 function updateRecipient() {
-  clearSignature();
-  signing.hidden = !recipient.value || noChargeCheckout();
-  signer.textContent = 'Installer signature - ' + (recipient.selectedOptions[0]?.textContent || '');
   for (const row of checkoutRows.children) {
     const price = row.querySelectorAll('input')[1];
     const stock = row.querySelector('.material-trigger').value;
@@ -571,8 +520,6 @@ function updateRecipient() {
   updateCheckoutTotal();
 }
 recipient.onchange = updateRecipient;
-checkoutRows.addEventListener('input', clearSignature);
-checkoutRows.addEventListener('change', clearSignature);
 
 function addCheckoutLine() {
   const row = element('div', '', 'checkout-line');
@@ -621,12 +568,11 @@ function addCheckoutLine() {
     const regular = caulking ? '21.00' : saved === undefined ? '' : (saved / 100).toFixed(2);
     if (noChargeCheckout()) price.dataset.regular = regular;
     price.value = noChargeCheckout() ? '0.00' : regular;
-    clearSignature();
     updateCheckoutTotal();
   };
   const remove = element('button', 'Remove');
   remove.type = 'button';
-  remove.onclick = () => { row.remove(); clearSignature(); updateCheckoutTotal(); };
+  remove.onclick = () => { row.remove(); updateCheckoutTotal(); };
   row.append(remove);
   checkoutRows.append(row);
   updateRecipient();
@@ -657,8 +603,17 @@ function showReceipt(receipt) {
     element('p', 'Issued by: ' + data.issuedBy),
   );
   if (data.noCharge) printArea.append(element('strong','No charge'));
-  if (data.signature) {
-    const signed = pad.cloneNode();
+  if (data.profileSignature) {
+    const image = element('img');
+    image.src = data.profileSignature;
+    image.alt = 'Installer signature on file';
+    image.style.cssText = 'display:block;max-width:100%;width:300px;height:auto';
+    printArea.append(element('strong',image.alt),image);
+  } else if (data.signature) {
+    const signed = element('canvas');
+    signed.width = 640;
+    signed.height = 180;
+    signed.style.cssText = 'display:block;max-width:100%;width:420px';
     const ctx = signed.getContext('2d');
     ctx.lineWidth = 3;
     for (const stroke of data.signature) {
@@ -935,15 +890,8 @@ checkoutForm.onsubmit = async event => {
     status.textContent = 'Add at least one material item and combine duplicate stock numbers.';
     return;
   }
-  const signature = strokes.filter(stroke => stroke.length > 1);
-  if (!noChargeCheckout() && !byId('source-order').value && !signature.length) {
-    status.textContent = 'Please have the installer sign before recording checkout.';
-    pad.scrollIntoView({block:'center'});
-    return;
-  }
   checkoutId ||= crypto.randomUUID();
   const body = {
-    ...(signature.length && !noChargeCheckout() ? {signature} : {}),
     id:checkoutId, lines, installerId:byId('checkout-installer').value,
     paymentMethod:'Payroll deduction', reference:'',
     ...(byId('source-order').value || byId('source-occurred-at').value ? {
@@ -960,7 +908,6 @@ checkoutForm.onsubmit = async event => {
     const {receipt} = await inventoryRequest({ method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body) });
     checkoutId = '';
     checkoutForm.reset();
-    clearSignature();
     checkoutRows.replaceChildren();
     addCheckoutLine();
     const previous = [...receiptList];

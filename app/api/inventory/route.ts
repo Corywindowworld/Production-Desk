@@ -1,3 +1,4 @@
+import {readProfileDetails, drawnSignature} from '@/lib/account-profile';
 import {isCaulkingStock} from '@/lib/inventory/caulk';
 import {historicalReceiptId,easternReceiptTime} from '@/lib/inventory/source-receipt';
 import priceDefaults from '@/lib/inventory/prices.json';
@@ -69,7 +70,7 @@ export async function POST(request: Request) {
     }
 
     const receipt = await database().transaction(async tx => {
-      const installer = await tx.prepare("SELECT name, role FROM members WHERE id=? AND active=1 AND role IN ('installer','admin','supervisor') FOR SHARE").bind(input.installerId).first();
+      const installer = await tx.prepare("SELECT name, role, profile_details FROM members WHERE id=? AND active=1 AND role IN ('installer','admin','supervisor') FOR SHARE").bind(input.installerId).first();
       if (!installer) throw new ApiError(400, 'Choose an active recipient.');
       const noCharge = installer.role === 'admin' || installer.role === 'supervisor';
       const lines = input.lines.map(line => {
@@ -102,11 +103,11 @@ export async function POST(request: Request) {
         return { receipt_number: prior.receipt_number, created_at: prior.created_at, payload: data };
       }
 
-      if (!historical && !noCharge && !input.signature?.some(stroke =>
-        stroke.some(([x,y]) => x !== stroke[0][0] || y !== stroke[0][1]))) {
-        throw new ApiError(400, 'Please have the installer sign before recording checkout.');
-      }
+      const profileSignature = installer.role === 'installer' && !historical && !input.signature
+        ? drawnSignature.safeParse(readProfileDetails(installer.profile_details).savedDrawnSignature)
+        : null;
       const payload = {
+        ...(profileSignature?.success ? {profileSignature:profileSignature.data} : {}),
         installerId: input.installerId,
         installerName: installer.name,
         ...(noCharge ? {noCharge:true, recipientRole:installer.role} : {}),

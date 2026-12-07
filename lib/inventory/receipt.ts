@@ -7,7 +7,7 @@ const money = (cents: number) => new Intl.NumberFormat('en-US',{style:'currency'
 const date = (value: string) => new Date(value).toLocaleString('en-US',{timeZone:'America/New_York'});
 type Receipt = {
   receipt_number: string; created_at: string;
-  payload: {noCharge?:boolean; signature?:number[][][]; installerName:string; issuedBy:string; totalCents:number;
+  payload: {noCharge?:boolean; signature?:number[][][]; profileSignature?:string; installerName:string; issuedBy:string; totalCents:number;
     lines:{stock:string;description:string;quantity:number;unitPriceCents:number;totalCents:number}[]};
 };
 
@@ -25,6 +25,7 @@ export function materialReceiptHtml(receipt: Receipt) {
 <table><colgroup><col style="width:22%"><col style="width:36%"><col style="width:10%"><col style="width:16%"><col style="width:16%"></colgroup><thead><tr><th>Stock #</th><th>Material</th><th class="number">Qty</th><th class="number">Unit price</th><th class="number">Amount</th></tr></thead><tbody>
 ${data.lines.map(line=>`<tr><td>${esc(line.stock)}</td><td>${esc(line.description)}</td><td class="number">${esc(line.quantity)}</td><td class="number">${money(line.unitPriceCents)}</td><td class="number">${money(line.totalCents)}</td></tr>`).join('')}
 </tbody></table><p class="total">Total: ${money(data.totalCents)}</p>${data.noCharge ? '<p>No charge</p>' : ''}
+${data.profileSignature ? '<div style="break-inside:avoid"><img alt="Installer signature on file" style="display:block;width:275px;max-width:100%" src="' + esc(data.profileSignature) + '">Installer signature on file &mdash; ' + esc(data.installerName) + '</div>' : ''}
 ${signature ? '<div style="break-inside:avoid"><svg style="display:block;width:275px;max-width:100%" viewBox="0 0 640 180">' + signature + '</svg>Installer signature &mdash; ' + esc(data.installerName) + '</div>' : ''}
 <p class="small footer">Production Desk &middot; Material checkout receipt &middot; Record #${esc(receipt.receipt_number)}</p></main></body></html>`;
 }
@@ -78,11 +79,16 @@ export async function materialReceiptPdf(receipt: Receipt) {
       text(value,end-regular.widthOfTextAtSize(value,10),y-6);
     y-=height;rule(y);
   }
-  if (y < (receipt.payload.signature ? 215 : 115)) next();
+  if (y < (receipt.payload.signature || receipt.payload.profileSignature ? 215 : 115)) next();
   y-=20;const total='Total: '+money(receipt.payload.totalCents);
   text(total,right-bold.widthOfTextAtSize(total,14),y,14,bold);
   if (receipt.payload.noCharge) text('No charge',left,y,12,bold);
-  if (receipt.payload.signature) {
+  if (receipt.payload.profileSignature) {
+    const image = await pdf.embedPng(receipt.payload.profileSignature);
+    const size = image.scaleToFit(256,72);
+    page.drawImage(image,{x:left,y:y-96,...size});
+    text('Installer signature on file',left,y-100,10,bold);
+  } else if (receipt.payload.signature) {
     const point = ([x,dy]:number[]) => ({x:left+x*0.4, y:y-24-dy*0.4});
     for (const stroke of receipt.payload.signature) {
       for (let i=1; i<stroke.length; i++) {

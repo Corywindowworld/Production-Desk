@@ -1,6 +1,7 @@
 import {z} from 'zod';
 
 const receiptPayload = z.object({
+  profileSignature:z.string().max(200000).regex(/^data:image\/png;base64,[A-Za-z0-9+/]+={0,2}$/).optional(),
   noCharge:z.boolean().optional(),
   signature:z.array(z.array(z.array(z.number()))).optional(),
   installerId:z.string(),

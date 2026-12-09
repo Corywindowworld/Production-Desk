@@ -1,3 +1,4 @@
+import {formDate,formDateTime} from './display-date';
 import {PDFDocument,StandardFonts,rgb} from 'pdf-lib';
 import {formatSillInches} from './marble-sill';
 
@@ -34,7 +35,7 @@ export async function reorderFormPdf(job:any,reorder:any,loadPhoto=loadReorderPh
  field('Contractor',reorder.contractorName||job.crew||reorder.submittedName);
  field('Contractor ID',reorder.contractorNumber||job.contractorId);
  field('Sales Rep',job.salesRep);
- field('Submitted',reorder.submittedAt);field('Submitted by',reorder.submittedName);
+ field('Submitted',formDateTime(reorder.submittedAt));field('Submitted by',reorder.submittedName);
  field('Status',reorder.status);field('Reorder reference',reorder.id);
  line('Reason for reorder',true);line(reorder.reason);
  field('Other work remaining',reorder.remaining||'None');
@@ -51,7 +52,7 @@ export async function reorderFormPdf(job:any,reorder:any,loadPhoto=loadReorderPh
   if(item.type==='Marble Sill'){field('Length (inches)',formatSillInches(item.sillLength));field('Depth (inches)',formatSillInches(item.sillDepth));if(item.sillSplitCount)field('Split piece',item.sillSplitPart+' of '+item.sillSplitCount+'; original length '+formatSillInches(item.sillOriginalLength));}
  }
  y-=8;line('Review and order details',true);
- for(const [key,label] of Object.entries({reviewedBy:'Reviewed by',reviewedAt:'Reviewed on',comment:'Review notes',vendor:'Vendor',reference:'Order reference',orderedDate:'Ordered date',estimatedShipDate:'Estimated ship date',receivedDate:'Received date',bay:'Bay',returnDate:'Return date',managerInitials:'Manager initials'}))field(label,reorder[key]);
+ for(const [key,label] of Object.entries({reviewedBy:'Reviewed by',reviewedAt:'Reviewed on',comment:'Review notes',vendor:'Vendor',reference:'Order reference',orderedDate:'Ordered date',estimatedShipDate:'Estimated ship date',receivedDate:'Received date',bay:'Bay',returnDate:'Return date',managerInitials:'Manager initials'}))field(label,key==='reviewedAt'?formDateTime(reorder[key]):key.endsWith('Date')?formDate(reorder[key]):reorder[key]);
  field('Tag returned',reorder.tagReturned?'Yes':'No');
  for(const item of reorder.items||[])for(const photo of item.photos||[]){
   const image=await pdf.embedJpg(await loadPhoto(job,photo));

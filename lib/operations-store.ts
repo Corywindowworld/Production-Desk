@@ -1336,7 +1336,7 @@ export async function operation(m: Member, input: any) {
       const secondary = add || replaceIndex >= 0;
       const end = s.endDate || s.date;
       assert(!s.replaceDate || replaceIndex >= 0, "That appointment no longer exists. Refresh and try again.", 409);
-      if (secondary) {
+      if (secondary && s.workType !== "Completion") {
         assert(j.install, "Schedule the original installation before adding another date.", 400);
       }
       const otherVisits = [...(secondary && j.install ? [j] : []), ...additional.filter((_:any,index:number)=>index!==replaceIndex)];
@@ -1344,7 +1344,7 @@ export async function operation(m: Member, input: any) {
       if (secondary) {
         const crew = s.installerId ? await installer(s.installerId) : null;
         if (crew) await checkAvailability(crew.id,s.date,end);
-        const visit = {installerId:s.installerId,crew:crew?.name||"Unassigned",supervisorId:crew?.supervisor_id||"",install:s.date,installEnd:end,installTime:s.time||"",installPeriod:s.period,stopNumber:s.stop,scheduleInstructions:s.additionalInstructions||""};
+        const visit = {...(s.workType || additional[replaceIndex]?.workType ? {workType:s.workType || additional[replaceIndex].workType} : {}),installerId:s.installerId,crew:crew?.name||"Unassigned",supervisorId:crew?.supervisor_id||"",install:s.date,installEnd:end,installTime:s.time||"",installPeriod:s.period,stopNumber:s.stop,scheduleInstructions:s.additionalInstructions||""};
         o.additionalInstallations = add ? [...additional,visit] : additional.map((old:any,index:number)=>index===replaceIndex?visit:old);
         o.pendingSchedule = null;
         if (!add) o.routing = {};

@@ -1223,7 +1223,7 @@ test("PA can schedule unassigned; office roles can assign later without changing
   assert.equal(j.installerId, installer.id);
   assert.equal(j.install, "2031-04-07");
   const { displayDate } = await vite.ssrLoadModule("/lib/display-date.ts");
-  assert.equal(displayDate("2026-10-01"), "10-01-2026");
+  assert.equal(displayDate("2026-10-01"), "10/01/2026");
   assert.equal(displayDate(""), "");
 });
 
@@ -3269,7 +3269,8 @@ test("paper reorder layout uses internal print padding and preserves overflow it
   assert.ok(html.includes("SERIAL-8"));
   assert.ok(html.includes(reason));
   assert.ok(html.includes("Test &lt;Customer&gt;"));
-  assert.ok(html.includes("10-08-2026"));
+  assert.ok(html.includes("10/08/2026"));
+  assert.ok(!html.includes("2026-10-08"));
   assert.ok(!html.includes("overflow:hidden"));
   assert.ok(!html.includes("height:11in"));
 });
@@ -5330,4 +5331,25 @@ test('bonus planner lists month-end aging separately and simulates closures with
  assert.equal(monthPlan.period.end,cutoff);
  assert.notEqual(monthPlan.estimate,null);
  assert.equal(jobs[0].stage,'Production');
+});
+
+test('installer paperwork dates preserve calendar dates and show timestamps in Tampa time',async()=>{
+ const {formDate,formDateTime}=await vite.ssrLoadModule('/lib/display-date.ts');
+ assert.equal(formDate('2026-12-09'),'12/09/2026');
+ assert.equal(formDate('2026-12-09T01:15:00Z'),'12/08/2026');
+ assert.equal(formDateTime('2026-12-09T01:15:00Z'),'12/08/2026 8:15 PM EST');
+ assert.equal(formDateTime(null),'');
+});
+
+test('installer completion visits on closed and service jobs keep the stage and original install date',async()=>{
+ const {installAppointments}=await vite.ssrLoadModule('/lib/install-calendar.ts');
+ for(const stage of ['Closed','SVC']){
+ const id=crypto.randomUUID(),date=addDays(today,4),original=stage==='Closed'?today:'';
+ const payload={id,number:'COMPLETION-'+stage,customer:'Return visit',stage,install:original,scheduleCompletedOn:today,noPermitRequired:true,operations:{},history:[]};
+ await pg.query('INSERT INTO production.jobs(id,payload,version,updated) VALUES($1,$2,1,$3)',[id,JSON.stringify(payload),today]);
+ await operation(pa,{action:'schedule',jobId:id,version:1,data:{workType:'Completion',dateAction:'add',date,period:'AM',stop:1,installerId:installer.id,additionalInstructions:'Adjust sash'}});
+ const job=JSON.parse((await pg.query('SELECT payload FROM production.jobs WHERE id=$1',[id])).rows[0].payload);
+ assert.equal(job.stage,stage);assert.equal(job.install,original);
+ const [visit]=installAppointments(job,[date]);assert.equal(visit.workType,'Completion');assert.equal(visit.installerId,installer.id);assert.equal(visit.scheduleInstructions,'Adjust sash');
+ }
 });

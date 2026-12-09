@@ -7,7 +7,7 @@ export function remainingWorkdays(day:string,end:string){
  return total;
 }
 export function installAppointments(j:any,dates:string[]){
- return [j,...(j.operations?.additionalInstallations||[]).map((visit:any)=>({...j,...visit}))].flatMap(visit=>installationDays(visit,dates));
+ return [j,...(j.operations?.additionalInstallations||[]).map((visit:any)=>({...j,...visit,...(visit.workType==="Completion"?{scheduleCompletedOn:visit.scheduleCompletedOn||""}:{})}))].flatMap(visit=>installationDays(visit,dates));
 }
 function installationDays(j:any,dates:string[]){
  if(!j.install)return [];

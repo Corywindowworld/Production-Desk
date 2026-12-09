@@ -3,7 +3,7 @@ import {customerDisplayName} from './customer-display-name';
 import {laborPaymentSummary,staffInitials} from './labor-approval';
 import {PDFDocument,StandardFonts,rgb} from 'pdf-lib';
 import {laborAgreement,laborQuestions,laborTruckItems} from './labor-template';
-import {displayDate} from './display-date';
+import {formDate} from './display-date';
 const clean=(v:any)=>String(v??'').replace(/[^\x20-\x7e\n]/g,' ');
 export async function laborFormPdf(job:any,sheet:any){
  const approval={...laborPaymentSummary(job),...(sheet.approvalSummary||{})},initials=sheet.approverInitials||staffInitials(sheet.approvedBy||''),employee=sheet.approverEmployeeNumber||'Not recorded';
@@ -29,7 +29,7 @@ export async function laborFormPdf(job:any,sheet:any){
  let y=bottom-6;box(36,y-37,215,37);text('Office Use Only',40,y-10,8,true);text('Audited Pay: $________________',40,y-22,9,true);text('Auth. By: ____________________',40,y-33,8);text('TOTAL PAY',272,y-13,10,true);box(332,y-31,64,26);text('$'+money(approvedLaborPay(sheet)??sheet.requestedTotal),337,y-21,10,true);
  y-=43;box(36,y-43,left,43);text('Charge Back:',40,y-11,8,true);['Sales Rep','Contractor','Factory','Warranty'].forEach((v,i)=>check(v,sheet.chargebackTo?.includes(v),115+i*68,y-11));wrap('(Explain) '+(sheet.chargebackReason||''),40,y-23,350,7,1);text(`Amount: ${sheet.chargeback?'$'+money(sheet.chargeback):'____________'}`,40,y-37,8);
  y-=49;box(36,36,left,y-36+5);y-=7;laborQuestions.forEach((q,i)=>{wrap(q,40,y,245,7.2,2);check('Yes',f['answer'+i]==='Yes',292,y);check('No',f['answer'+i]==='No',335,y);y-=i===0?18:26;});if(f.checklistExplanation)extra.push('Checklist explanation: '+f.checklistExplanation);
- wrap(laborAgreement,40,y+2,352,7.2,7);const sigY=42;if(sheet.installerSignature){const img=await pdf.embedPng(sheet.installerSignature),s=Math.min(135/img.width,28/img.height);p.drawImage(img,{x:117,y:sigY+3,width:img.width*s,height:img.height*s});}p.drawLine({start:{x:116,y:sigY-2},end:{x:260,y:sigY-2},thickness:.7});text('Installer Signature:',40,sigY,8,true);p.drawLine({start:{x:292,y:sigY-2},end:{x:390,y:sigY-2},thickness:.7});text('Date: '+(sheet.submittedAt?displayDate(sheet.submittedAt.slice(0,10)):''),270,sigY,8);
+ wrap(laborAgreement,40,y+2,352,7.2,7);const sigY=42;if(sheet.installerSignature){const img=await pdf.embedPng(sheet.installerSignature),s=Math.min(135/img.width,28/img.height);p.drawImage(img,{x:117,y:sigY+3,width:img.width*s,height:img.height*s});}p.drawLine({start:{x:116,y:sigY-2},end:{x:260,y:sigY-2},thickness:.7});text('Installer Signature:',40,sigY,8,true);p.drawLine({start:{x:292,y:sigY-2},end:{x:390,y:sigY-2},thickness:.7});text('Date: '+(sheet.submittedAt?formDate(sheet.submittedAt):''),270,sigY,8);
  box(right,42,rw,631);let ry=658;
  const section=(title:string,value:any,height:number)=>{for(let i=0;i<Math.floor((height-24)/13);i++)p.drawLine({start:{x:right+7,y:ry-22-i*13},end:{x:right+rw-7,y:ry-22-i*13},thickness:.25,color:rgb(.65,.65,.65)});text(title,right+7,ry,8,true);wrap(value,right+7,ry-17,rw-14,8,Math.max(1,Math.floor((height-25)/10)));ry-=height;};
  section('Instructions to Installer',`Amt to Collect: $${money(job.amount)}\n${job.scheduleInstructions||job.instructions||''}`,86);

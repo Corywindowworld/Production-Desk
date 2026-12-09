@@ -10,7 +10,7 @@ export function weeklyScheduleHtml({jobs,daysOff=[],day,colors={},daily=false,vi
  daily=mode==='Day';
  const dates=datesFor(day,mode),start=dates[0],monthly=mode==='Month';
  const appointments=jobs.flatMap(j=>[
-  ...installAppointments(j,dates).map(a=>({...a,service:j.stage==='SVC',details:[j.instructions,j.scheduleInstructions].filter(Boolean).join(' · ')})),
+  ...installAppointments(j,dates).map(a=>({...a,service:a.workType!=='Completion'&&j.stage==='SVC',details:[j.instructions,a.scheduleInstructions].filter(Boolean).join(' · ')})),
   ...(j.operations?.services||[]).filter((s:any)=>dates.includes(s.date)).map((s:any)=>({...j,...s,service:true}))
  ]);
  const statuses:Record<string,string>={Ordered:'ORD',Received:'RCVD',Production:'PROD',InProgress:'IN PROGRESS',Incomplete:'INC',Closed:'COMP',SVC:'SVC'};
@@ -18,7 +18,7 @@ export function weeklyScheduleHtml({jobs,daysOff=[],day,colors={},daily=false,vi
   const rows=appointments.filter(a=>a.date===date).sort((a,b)=>(a.time||(a.period==='PM'?'12:00':'00:00')).localeCompare(b.time||(b.period==='PM'?'12:00':'00:00'))||(a.stop||1)-(b.stop||1)||String(a.crew||'').localeCompare(String(b.crew||'')));
   return `<section class="day"><h2>${escape(new Intl.DateTimeFormat('en-US',{weekday:'long',timeZone:'UTC'}).format(new Date(date+'T12:00:00Z')))}<span>${escape(label(date))}</span></h2>${daysOff.filter(d=>d.date===date).map(d=>`<div class="off">NOT WORKING<br>${escape(d.crew||'Installer')}</div>`).join('')}${rows.map(a=>{
    const color=/^#[0-9a-f]{6}$/i.test(colors[a.installerId]||'')?colors[a.installerId]:'#173a66';
-   return `<article style="border-left-color:${color}"><b>${escape(a.time?hourLabel(a.time):a.period||'')} · ${a.service?'Service':'Stop '+escape(a.stop||1)}</b><strong>${escape(a.crew||'Unassigned')}</strong><strong>${escape(a.customer)}</strong><div>#${escape(a.number)} · ${escape(statuses[displayedJobStatus(a)]||displayedJobStatus(a))}</div><div>${escape([a.address,a.city,a.state,a.zip].filter(Boolean).join(', '))}</div>${a.phone?`<div>${escape(a.phone)}</div>`:''}${a.deliveryOnly?'<b>DELIVERY ONLY</b>':''}${a.multi&&!a.service?`<b>MULTI-DAY (${escape(a.daysLeft)} left)</b>`:''}${a.details?`<p>${escape(a.details)}</p>`:''}</article>`;
+   return `<article style="border-left-color:${color}"><b>${escape(a.time?hourLabel(a.time):a.period||'')} · ${a.workType==='Completion'?'Completion - Stop '+escape(a.stop||1):a.service?'Service':'Stop '+escape(a.stop||1)}</b><strong>${escape(a.crew||'Unassigned')}</strong><strong>${escape(a.customer)}</strong><div>#${escape(a.number)} · ${escape(statuses[displayedJobStatus(a)]||displayedJobStatus(a))}</div><div>${escape([a.address,a.city,a.state,a.zip].filter(Boolean).join(', '))}</div>${a.phone?`<div>${escape(a.phone)}</div>`:''}${a.deliveryOnly?'<b>DELIVERY ONLY</b>':''}${a.multi&&!a.service?`<b>MULTI-DAY (${escape(a.daysLeft)} left)</b>`:''}${a.details?`<p>${escape(a.details)}</p>`:''}</article>`;
   }).join('')}${!rows.length?'<p class="empty">No appointments</p>':''}</section>`;
  }).join('');
  return `<!doctype html><html><head><meta charset="utf-8"><title>Production Desk — ${mode} ${escape(label(start))}</title><style>

@@ -1,4 +1,5 @@
 "use client";
+import {formDate} from '@/lib/display-date';
 import {approvedLaborPay} from "@/lib/labor";
 import {InAppDocumentLink} from "./in-app-document-link";
 
@@ -16,7 +17,7 @@ export function ApprovedLaborSheets({ j }: { j: any }) {
             <div>
               <strong>{sheet.visitType || "Installation"} · {new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(approvedLaborPay(sheet) ?? 0).replace(/\.00$/, '')}</strong>
               <small style={{ display: "block" }}>
-                {sheet.approvedAt ? new Date(sheet.approvedAt).toLocaleDateString("en-US", { timeZone: "America/New_York" }) : "Approved"} · Approved by {sheet.approvedBy || "management"}{sheet.approvedWithoutCertificate && " · Without certificate"}
+                {sheet.approvedAt ? formDate(sheet.approvedAt) : "Approved"} · Approved by {sheet.approvedBy || "management"}{sheet.approvedWithoutCertificate && " · Without certificate"}
               </small>
             </div>
             <InAppDocumentLink className="labor-action-button"

@@ -1183,9 +1183,9 @@ function Calendar({
   const appointments = jobs.flatMap((j: any) => [
     ...installAppointments(j, dates).map((a: any) => ({
       ...a,
-      service: j.stage === "SVC",
+      service: a.workType !== "Completion" && j.stage === "SVC",
       details: a.scheduleInstructions || j.instructions,
-      instructionInstallationDate: j.stage === "SVC" && a.scheduleInstructions ? a.install : undefined,
+      instructionInstallationDate: a.workType === "Completion" || (j.stage === "SVC" && a.scheduleInstructions) ? a.install : undefined,
     })),
     ...(j.operations?.services || []).map((s: any) => ({
       ...j,
@@ -1423,7 +1423,7 @@ function Calendar({
                   <button type="button" className="schedule-job-open" onClick={() => onOpen(j.id)}>
                   <b>
                     {j.time ? hourLabel(j.time) : j.period} ·{" "}
-                    {j.service ? "Service" : `Stop ${j.stop || 1}`} · {j.crew}
+                    {j.workType === "Completion" ? `Completion ? Stop ${j.stop || 1}` : j.service ? "Service" : `Stop ${j.stop || 1}`} · {j.crew}
                   </b>
                   <span>{j.customer} · CID #{j.number}</span>
                   {j.city && <small>{j.city}</small>}
@@ -1442,7 +1442,7 @@ function Calendar({
                     </strong>
                   )}
                   </button>
-                  <ScheduleInstructions key={j.serviceId || j.install} text={j.service ? j.details : j.instructions} customer={j.customer} save={saveInstructions ? (value: string) => saveInstructions(j, value) : undefined} />
+                  <ScheduleInstructions key={j.serviceId || j.install} text={j.service || j.workType === "Completion" ? j.details : j.instructions} customer={j.customer} save={saveInstructions ? (value: string) => saveInstructions(j, value) : undefined} />
                 </article>
               ))}
             {!appointments.some((j: any) => j.date === d) && (
@@ -3465,11 +3465,11 @@ function FollowUpAppointmentForm({j,team,today,visit,save}:any){
     }else if(type==="Service"){
       await save("request",{type:"Service",details:instructions,serviceDate:date,period,installerId});
     }else{
-      await save("schedule",{date,endDate:field(f,"endDate")||date,dateAction:visit?"replace":j.install?"add":"replace",replaceDate:visit?.date||"",period,installerId,stop:visit?.stop||j.stopNumber||1,additionalInstructions:instructions});
+      await save("schedule",{date,endDate:field(f,"endDate")||date,workType:"Completion",dateAction:visit?"replace":"add",replaceDate:visit?.date||"",period,installerId,stop:visit?.stop||j.stopNumber||1,additionalInstructions:instructions});
     }
   }}>
     {visit ? <p>{visit.type} appointment</p> : <label>Work type<select value={type} onChange={e=>setType(e.target.value)}>
-      <option disabled={j.stage==="Closed"||j.stage==="SVC"}>Completion</option>
+      <option>Completion</option>
       <option disabled={j.stage!=="Closed"&&j.stage!=="SVC"}>Service</option>
     </select></label>}
     <Input label="Date" name="date" type="date" value={visit?.date} min={visit?undefined:today} required />

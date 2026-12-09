@@ -44,19 +44,15 @@ export async function laborAction(m:Member,input:any){
 
   }else{
    const sheet=sheets.find((s:any)=>s.id===base.sheetId);fail(sheet,'Labor sheet not found.',404);if(['draft','submit'].includes(base.action)&&input.template===true&&sheet.source==='manual'&&(!sheet.lines.length||sheet.lines.every((l:any)=>!l.description&&!l.actual&&l.rate==null))){sheet.templateVersion='LS-2500';sheet.lines=blankLaborTemplate();}
-   if(base.action==='dismiss'){
-    fail(['admin','supervisor'].includes(m.role),'FS/Admin approval access required.',403);
-    fail(sheet.status==='Approved','Approve the labor sheet before clearing it.',409);
-    dismissApprovedLabor(sheet,m.name,at);message='Approved labor cleared from approvals; paperwork retained in Digital Documents and completion batches';
-   }else if(base.action==='edit'){
+   const applyLaborEdits=(editLines:unknown)=>{
     fail(['admin','supervisor'].includes(m.role),'FS/Admin edit access required.',403);
     fail(sheet.status!=='Replaced','This sheet has been replaced.',409);
-    const lines=z.array(z.object({description:z.string().trim().min(1).max(250),contract:laborUnits,rate:z.number().finite().min(0).max(100000).nullable(),actual:laborUnits.nullable(),reason:z.string().max(1500).default(''),extra:z.boolean().default(false)})).min(1).max(100).parse(Array.isArray(input.lines)?input.lines
-      .filter((line:any)=>String(line.description||'').trim()||Number(line.contract)||Number(line.actual))
+    const lines=z.array(z.object({description:z.string().trim().min(1).max(250),contract:laborUnits,rate:z.number().finite().min(0).max(100000).nullable(),actual:laborUnits.nullable(),reason:z.string().max(1500).default(''),extra:z.boolean().default(false)})).min(1).max(100).parse(Array.isArray(editLines)?editLines
+      .filter((line:any)=>base.action==='review'||String(line.description||'').trim()||Number(line.contract)||Number(line.actual))
       .map((line:any)=>({
        ...line,
        description:String(line.description||'').trim() || String(input.formFields?.miscLabor||input.formFields?.differences||'').trim().slice(0,250),
-      })):input.lines);
+      })):editLines);
     const snapshot=structuredClone(sheet);delete snapshot.revisions;
     sheet.revisions=[...(sheet.revisions||[]),{at,by:m.name,sheet:snapshot}];
     const needsReview=['Submitted','Approved'].includes(sheet.status);
@@ -65,6 +61,13 @@ export async function laborAction(m:Member,input:any){
     if(input.formFields!==undefined)saveFormFields(m,sheet,input.formFields);
     if(needsReview){delete sheet.approvalDismissed;delete sheet.approvalDismissedAt;delete sheet.approvalDismissedBy;sheet.status='Submitted';sheet.requestedTotal=laborTotal(lines);for(const key of ['approvedLines','approvedTotal','approvedAt','approvedBy','reportKey','packetJob','reviewerSignature','approvalSummary','approvedWithoutCertificate'])delete sheet[key];}
     message='Labor sheet edited by FS/Admin'+(needsReview?' — pending management review':'');
+   };
+   if(base.action==='dismiss'){
+    fail(['admin','supervisor'].includes(m.role),'FS/Admin approval access required.',403);
+    fail(sheet.status==='Approved','Approve the labor sheet before clearing it.',409);
+    dismissApprovedLabor(sheet,m.name,at);message='Approved labor cleared from approvals; paperwork retained in Digital Documents and completion batches';
+   }else if(base.action==='edit'){
+    applyLaborEdits(input.lines);
    }else if(base.action==='draft'){
     fail(office(m)||m.role==='installer'&&canSeeJob(m,j),'Assigned installer or office access required.',403);
     fail(['Draft','Returned'].includes(sheet.status),'Only an open labor draft can be edited.',409);
@@ -91,6 +94,7 @@ export async function laborAction(m:Member,input:any){
    }else{
     fail(['admin','supervisor'].includes(m.role),'FS/Admin approval required.',403);fail(sheet.status==='Submitted','No labor submission is pending.',409);
     const v=z.object({approve:z.boolean(),approveWithoutCertificate:z.boolean().default(false),truckInspected:z.boolean().optional(),note:z.string().trim().max(2000),approvedUnits:z.array(laborUnits).max(100).optional(),chargeback:z.number().finite().min(0).max(100000).default(0),chargebackReason:z.string().trim().max(2000).default(''),chargebackTo:z.array(z.enum(['Sales Rep','Contractor','Factory','Warranty'])).max(4).optional(),chargebackSalesRep:z.string().trim().max(160).default(''),chargebackContractor:z.string().trim().max(160).default(''),chargebackAccrfCompleted:z.boolean().optional(),authorization:z.enum(['complete','other']).optional(),truck:z.array(z.enum(['Yard Signs','Drop Cloth','Trim & Caulk','Parts','Vacuum','Spray Foam'])).max(6).optional(),receivedBy:z.string().trim().max(150).optional()}).parse(input);
+    if(input.editedLines!==undefined)applyLaborEdits(input.editedLines);
     if(!v.approve){fail(v.note,'Explain the correction needed.');Object.assign(sheet,{status:'Returned',reviewNote:v.note});message='Labor returned for correction';}
     else{
      const certificateApproved = laborCertificateReady(j);

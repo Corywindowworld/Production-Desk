@@ -43,7 +43,7 @@ export const certificateInputSchema = z
       .multipleOf(0.01)
       .default(0),
     paymentMethod: z
-      .enum(["", "Paid In Full", "Check", "Credit Card", "Finance", "Aqua Financing", "Purchase Order", "Other"])
+      .enum(["", "Paid In Full", "Check", "Credit Card", "ACH", "Finance", "Aqua Financing", "Purchase Order", "Other"])
       .default(""),
     paymentReference: z.string().trim().max(150).default(""),
     cardLastFour: z

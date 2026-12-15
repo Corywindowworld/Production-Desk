@@ -5353,3 +5353,38 @@ test('installer completion visits on closed and service jobs keep the stage and 
  const [visit]=installAppointments(job,[date]);assert.equal(visit.workType,'Completion');assert.equal(visit.installerId,installer.id);assert.equal(visit.scheduleInstructions,'Adjust sash');
  }
 });
+
+test("ACH persists through job entry, edits, payments, certificates and approval", async () => {
+  const { parseLeadsCustomerScan } = await vite.ssrLoadModule("/lib/customer-scan.ts");
+  const { certificatePaymentMethod } = await vite.ssrLoadModule("/lib/payment-status.ts");
+  const { certificateSnapshot, certificateEmailHtml } = await vite.ssrLoadModule("/lib/job-certificate.ts");
+  const { jobCertificatePrintHtml } = await vite.ssrLoadModule("/lib/print-job-certificate.ts");
+  const { laborPaymentSummary } = await vite.ssrLoadModule("/lib/labor-approval.ts");
+  assert.equal(parseLeadsCustomerScan("MOP: ACH").values.paymentMethod, "ACH");
+  await act(pa, "create", {
+    number: "PAYMENT-TEST-1", customer: "Test Customer", address: "1 Main St",
+    amount: 100, paymentMethod: "ACH",
+  });
+  assert.equal(j.paymentMethod, "ACH");
+  await act(admin, "edit", { paymentMethod: "CHK" });
+  assert.equal(j.paymentMethod, "CHK");
+  await assert.rejects(() => act(fs, "edit", { paymentMethod: "ACH" }), /payment method/i);
+  await act(pa, "edit", { paymentMethod: "ACH" });
+  assert.equal(j.paymentMethod, "ACH");
+  assert.equal(j.amount, 100);
+  await assert.rejects(() => act(pa, "payment", { paymentAmount: 25, paymentType: "ACH" }), /Administrator/);
+  await act(admin, "payment", { paymentAmount: 25, paymentType: "ACH" });
+  assert.equal(j.amount, 75);
+  assert.equal(j.paymentMethod, "ACH");
+  for (const type of ["Complete", "Incomplete"]) {
+    const record = certificateSnapshot(j, installer, {
+      ...certificate(type), paymentMethod: certificatePaymentMethod(j), paymentAmount: 75,
+    }, {}, new Date().toISOString());
+    assert.equal(record.paymentMethod, "ACH");
+    assert.match(jobCertificatePrintHtml(record), /\bACH\b/);
+    assert.match(certificateEmailHtml(record), /Method: ACH\b/);
+    const summary = laborPaymentSummary({ operations: { report: { certificate: record } } });
+    assert.equal(summary.method, "ACH");
+    assert.equal(summary.checkNumber, "");
+  }
+});

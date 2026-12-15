@@ -1,7 +1,7 @@
 import {normalizedJobStatus} from './payment-status';
 import { z } from 'zod';
 
-export const paymentMethods = ['Finance', 'Check', 'Credit Card', 'PO'] as const;
+export const paymentMethods = ['Finance', 'Check', 'Credit Card', 'ACH', 'PO'] as const;
 export const stages = ['Received', 'Production', 'Closed', 'Incomplete'] as const;
 const legacyStages: Record<string, string> = {
   Sold: 'Received', Ordered: 'Received', Scheduled: 'Production',

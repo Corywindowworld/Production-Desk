@@ -23,13 +23,14 @@ export function bonusPeriod(day:string){
 }
 export const materialSchema=z.object({materialType:z.enum(['Window','SPD','Entry Door','Diamond Screen']),brand:z.enum(['Simonton','Plygem','Wincore','Thermatru','Therma-Tru','Eastern Architectural Systems','Diamond Screens','AMI','CWS']),bay:z.string().trim().min(1).max(100)});
 export const allowedMaterials=(product:string)=>product==='Entry Doors'?['Entry Door']:product==='Diamond Screens'?['Diamond Screen']:['Window','SPD'];
+export const paymentTypeSchema=z.enum(['FNC','CHK','CC','ACH','AQUA','PO']);
 export const fieldsSchema=z.object({
  routingLocation:z.object({latitude:z.number().finite().min(-90).max(90),longitude:z.number().finite().min(-180).max(180),addressKey:z.string().max(700)}).nullable().default(null),
  leadRenovationJob:z.boolean().default(false),serviceCompletionJob:z.boolean().default(false),inspectionComplete:z.boolean().default(false),noPermitRequired:z.boolean().default(false),deliveryOnly:z.boolean().default(false),
  firstName:z.string().trim().max(80).default(''),lastName:z.string().trim().max(80).default(''),phone2:z.string().max(50).default(''),phone3:z.string().max(50).default(''),customerSuppliedPermit:z.boolean().default(false),
  reorderDate:optionalDate,lastEstimatedShipDate:optionalDate,loadBrands:z.string().trim().max(300).default(''),reportedUnits:z.number().int().min(0).max(999).nullable().default(null),
  permitExpiration:optionalDate,permitReceivedDate:optionalDate,buildingDepartmentPhone:z.string().trim().max(50).default(''),privateProvider:z.boolean().default(false),
- screenCount:z.number().int().min(0).max(999).default(0),paymentMethod:z.enum(['','FNC','CHK','CC','AQUA','PO']).default(''),buildingDepartment:z.string().trim().max(200).default(''),
+ screenCount:z.number().int().min(0).max(999).default(0),paymentMethod:z.enum(['',...paymentTypeSchema.options]).default(''),buildingDepartment:z.string().trim().max(200).default(''),
  city:z.string().trim().max(120).default(''),state:z.string().trim().max(50).default(''),zip:z.string().trim().regex(/^$|^\d{5}(-\d{4})?$/).default(''),
  number:z.string().trim().min(1).max(80),customer:z.string().trim().min(1).max(160),address:z.string().trim().min(1).max(300),phone:z.string().max(50).default(''),
  customerEmail:z.union([z.string().email(),z.literal('')]).default(''),product:z.enum(['Windows','Entry Doors','Diamond Screens']).default('Windows'),windowCount:z.number().int().min(0).max(999).default(0),slidingDoors:z.number().int().min(0).max(999).default(0),entryDoorCount:z.number().int().min(0).max(999).default(0),

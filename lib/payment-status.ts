@@ -8,6 +8,7 @@ export function certificatePaymentMethod(job: any, record: any = {}) {
  const saved = resolvedPaymentMethod(job, record);
  const method = saved.toUpperCase().replace(/[.\s_-]/g, '');
  switch (method) {
+  case 'ACH': return 'ACH';
   case 'CHK': case 'CHECK': return 'Check';
   case 'CC': case 'CREDITCARD': return 'Credit Card';
   case 'FNC': case 'FINANCE': case 'FINANCING': return 'Finance';

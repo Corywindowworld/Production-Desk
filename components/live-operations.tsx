@@ -55,6 +55,7 @@ import {
   localDay,
   dayDifference,
   allowedMaterials,
+  paymentTypeSchema,
 } from "@/lib/operations";
 import {
   datesFor,
@@ -105,13 +106,15 @@ const labels: Record<string, string> = {
   COLL: "COLL",
   SVC: "SVC",
 };
-const paymentMethods = [
-  { id: "FNC", name: "Finance (FNC)" },
-  { id: "CHK", name: "Check (CHK)" },
-  { id: "CC", name: "Credit Card (CC)" },
-  { id: "AQUA", name: "Aqua Financing (AQUA)" },
-  { id: "PO", name: "Purchase Order (PO)" },
-];
+const paymentLabels: Record<keyof typeof paymentTypeSchema.enum, string> = {
+  FNC: "Finance (FNC)",
+  CHK: "Check (CHK)",
+  CC: "Credit Card (CC)",
+  ACH: "ACH",
+  AQUA: "Aqua Financing (AQUA)",
+  PO: "Purchase Order (PO)",
+};
+const paymentMethods = paymentTypeSchema.options.map((id) => ({ id, name: paymentLabels[id] }));
 const brands = [
   "Simonton",
   "Plygem",

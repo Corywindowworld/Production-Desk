@@ -32,6 +32,7 @@ import { saveLeadRenovation } from "./lead-renovation";
 import {
   normalizeStoredCustomerFields,
   fieldsSchema,
+  paymentTypeSchema,
   scheduleSchema,
   receiveSchema,
   receiveItemsSchema,
@@ -1676,7 +1677,7 @@ export async function operation(m: Member, input: any) {
     } else if (action === "payment") {
       assert(m.role === "admin", "Only an Administrator may record payments.");
       const paymentType = parse(
-        z.enum(["FNC", "CHK", "CC", "AQUA", "PO"]),
+        paymentTypeSchema,
         input.data.paymentType,
       );
       const amount = parse(

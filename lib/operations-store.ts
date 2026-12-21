@@ -8,12 +8,12 @@ import {salesResultEmail} from "./sales-result-email";
 import { allowedCityChoice, cityDropdownChoices } from "./dropdown-cleanup";
 import { readProfileDetails } from "./account-profile";
 import {addressKey} from "./routing/address";
-import { certificateEmailHtml, certificateSnapshot } from "./job-certificate";
+import { certificateEmailHtml, certificateSnapshot, validCertificateMethod } from "./job-certificate";
 import { jobCertificatePdfBase64 } from "./job-certificate-pdf";
 import { reorderOperation } from "@/lib/reorder-requests";
 import { canAddJobPhotos, jobPhotoKinds } from "./job-photo-access";
 import { linkedAccountValues, linkedPermitFields, linkedPermitValues, preferredLinkedPermit } from "./linked-account";
-import { certificatePaymentMethod, isPurchaseOrder, resolvedPaymentMethod } from "./payment-status";
+import { canChangeJobPaymentMethod, certificatePaymentMethod, isPurchaseOrder, resolvedPaymentMethod } from "./payment-status";
 import {
   remainingWorkdays,
   hourLabel,
@@ -1546,10 +1546,10 @@ export async function operation(m: Member, input: any) {
         400,
       );
       assert(
-        ["admin", "production_assistant"].includes(m.role) ||
+        canChangeJobPaymentMethod(m.role) ||
           input.data.paymentMethod === undefined ||
           input.data.paymentMethod === (j.paymentMethod || ""),
-        "Only an Administrator or Production Assistant may change the payment method.",
+        "Only an Administrator, Field Supervisor or Production Assistant may change the payment method.",
       );
       assert(
         input.data.serviceCompletionJob === undefined,
@@ -1573,6 +1573,7 @@ export async function operation(m: Member, input: any) {
             input.data[k] === undefined,
           "Only an Administrator or Production Assistant may edit protected job amounts.",
         );
+      const oldMethod = j.paymentMethod || "";
       const oldMoney = { contractAmount: j.contractAmount, amount: j.amount };
       for (const k of [
         "stage",
@@ -1635,6 +1636,7 @@ export async function operation(m: Member, input: any) {
       await checkSupervisor();
       history =
         "Customer and job information updated" +
+        (oldMethod !== j.paymentMethod ? ". Payment method changed from " + (oldMethod || "unassigned") + " to " + (j.paymentMethod || "unassigned") : "") +
         (["contractAmount", "amount"] as const)
           .filter((k) => oldMoney[k] !== j[k])
           .map(
@@ -2161,8 +2163,8 @@ export async function operation(m: Member, input: any) {
         400,
       );
       if (expectedCertificateType !== "Service") {
-        assert(r.certificate.paymentMethod === certificatePaymentMethod(j),
-          "The certificate payment method must match the job. Reopen the certificate to refresh it.", 409);
+        assert(validCertificateMethod(r.certificate.paymentMethod ?? "", certificatePaymentMethod(j)),
+          "Select a valid payment method on the certificate.", 400);
       }
       const paidByCheck = r.certificate.paymentMethod === "Check" && (r.certificate.paymentAmount ?? 0) > 0;
       if (!paidByCheck) r.attachments = r.attachments.filter(a=>a.kind !== "check");

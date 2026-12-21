@@ -1,3 +1,7 @@
+export function canChangeJobPaymentMethod(role: string) {
+ return ["admin", "production_assistant", "supervisor"].includes(role);
+}
+
 // Explicit current payment methods take precedence over historical import codes.
 export function resolvedPaymentMethod(job:any,record:any={}){
  const value=[job.paymentMethod,record.paymentMethod,job.importSource?.paymentCode].map(v=>String(v??'').trim()).find(Boolean)||'';

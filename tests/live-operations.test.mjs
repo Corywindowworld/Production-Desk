@@ -527,11 +527,14 @@ test("admin override and payment permissions", async () => {
       }),
     /reorder/i,
   );
-  for (const member of [fs])
-    await assert.rejects(
-      () => act(member, "edit", { paymentMethod: "PO" }),
-      /Administrator/,
-    );
+  await assert.rejects(
+    () => act({ ...fs, can_edit_jobs: 0 }, "edit", { paymentMethod: "PO" }),
+    /editing permission/i,
+  );
+  await assert.rejects(
+    () => act({ ...fs, role: "office" }, "edit", { paymentMethod: "PO" }),
+    /payment method/i,
+  );
   await act(fs, "edit", { notes: "No payment change" });
   assert.equal(j.paymentMethod, "CHK");
   await act(admin, "edit", { paymentMethod: "PO" });
@@ -4110,7 +4113,7 @@ test('schedule resets require office role and reason and preserve job status and
 test('emailed certificates are private, single-use, save PDFs and do not change balances or status',async()=>{
  const {inviteCertificate,publicCertificate,signCertificate,linkKey,assertUsable}=await vite.ssrLoadModule('/lib/certificate-links.ts');
  const {certificatesForJob}=await vite.ssrLoadModule('/lib/digital-documents.ts');
- await act(admin,'create',{number:'REMOTE-SIGN',customer:'Remote Customer',address:'1 Main St',amount:100,paymentMethod:'CHK'});
+ await act(admin,'create',{number:'REMOTE-SIGN',customer:'Remote Customer',address:'1 Main St',amount:100,paymentMethod:'ACH'});
  const jobId=j.id,stage=j.stage;
  await assert.rejects(()=>inviteCertificate(installer,{jobId,type:'Complete',email:'remote@example.com',installerSignatureDataUrl:signature},'https://example.com'),/access required/);
  await inviteCertificate(fs,{jobId,type:'Incomplete',email:'remote@example.com',completedWindows:'Windows 1, 2',installerSignatureDataUrl:signature},'https://example.com');
@@ -4121,20 +4124,24 @@ test('emailed certificates are private, single-use, save PDFs and do not change 
  currentJob.amount=80;
  await pg.query('UPDATE production.jobs SET payload=$2 WHERE id=$1',[jobId,JSON.stringify(currentJob)]);
  const publicData=await publicCertificate(token);
- assert.equal(publicData.paymentMethod,'Check');
- await assert.rejects(()=>signCertificate(token,{...certificate('Incomplete'),paymentAmount:20,paymentMethod:'Finance'}),/payment method/);
+ assert.equal(publicData.paymentMethod,'ACH');
+ await assert.rejects(()=>signCertificate(token,{...certificate('Incomplete'),paymentAmount:20,originalPaymentMethod:'Finance',paymentMethod:'Check'}),/payment method on the job has changed/);
+ await assert.rejects(()=>signCertificate(token,{...certificate('Incomplete'),paymentAmount:20,originalPaymentMethod:'ACH',paymentMethod:'Paid In Full'}),/valid payment method/);
+ await assert.rejects(()=>signCertificate(token,{...certificate('Incomplete'),paymentAmount:20,originalPaymentMethod:'ACH',paymentMethod:'Credit Card'}),/last four/i);
  assert.equal(publicData.amount,80);assert.equal(publicData.type,'Incomplete');assert.equal(publicData.completedWindows,'Windows 1, 2');
  assert.equal(publicData.installerSignatureDataUrl,undefined);assert.equal(publicData.operations,undefined);
  const stored=(await pg.query('SELECT id,payload FROM production.operations_config WHERE id=$1',[linkKey(token)])).rows[0];
  assert.ok(!stored.id.includes(token));assert.ok(!JSON.stringify(stored.payload).includes(token));
  await assert.rejects(()=>publicCertificate('a'.repeat(64)),/invalid/);
  assert.throws(()=>assertUsable({expiresAt:'2000-01-01'}),/expired/);
- await assert.rejects(()=>signCertificate(token,{...certificate('Complete'),paymentAmount:81,paymentMethod:'Check'}),/balance/);
- await signCertificate(token,{...certificate('Complete'),homeownerName:'Remote Customer',type:'Complete',customerEmail:'attacker@example.com',completedWindows:'changed',paymentAmount:20,paymentMethod:'Check',paymentReference:'12345'});
+ await assert.rejects(()=>signCertificate(token,{...certificate('Complete'),paymentAmount:81,originalPaymentMethod:publicData.paymentMethod,paymentMethod:'Check'}),/balance/);
+ await signCertificate(token,{...certificate('Complete'),homeownerName:'Remote Customer',type:'Complete',customerEmail:'attacker@example.com',completedWindows:'changed',paymentAmount:20,originalPaymentMethod:publicData.paymentMethod,paymentMethod:'Check',paymentReference:'12345'});
  const raw=(await pg.query('SELECT payload FROM production.jobs WHERE id=$1',[jobId])).rows[0].payload;
  const saved=typeof raw==='string'?JSON.parse(raw):raw;
  assert.equal(saved.stage,stage);assert.equal(saved.amount,80);
  const record=certificatesForJob(saved)[0];
+ assert.equal(saved.paymentMethod,'ACH');
+ assert.equal(record.paymentMethod,'Check');
  assert.equal(record.type,'Incomplete');assert.equal(record.completedWindows,'Windows 1, 2');assert.equal(record.customerEmail,'remote@example.com');assert.equal(record.paymentReference,'12345');assert.equal(record.installerName,fs.name);
  const signedMail=(await pg.query("SELECT body FROM production.operations_email WHERE recipient='remote@example.com' AND body LIKE '%job-certificate%'")).rows[0];
  const pkg=JSON.parse(signedMail.body);assert.equal(Buffer.from(pkg.pdfBase64,'base64').subarray(0,4).toString(),'%PDF');
@@ -4987,7 +4994,7 @@ test('installer check payments require a verified job photo and keep it out of c
   const {fileType}=await vite.ssrLoadModule('/lib/upload-validation.ts');
   const {uploadedDocumentsForJob}=await vite.ssrLoadModule('/lib/digital-documents.ts');
   const id=crypto.randomUUID(), at=new Date().toISOString();
-  const job={id,number:'CHECK-PHOTO',customer:'Check Photo Test',stage:'Production',amount:100,paymentMethod:'CHK',
+  const job={id,number:'CHECK-PHOTO',customer:'Check Photo Test',stage:'Production',amount:100,paymentMethod:'ACH',
     installerId:installer.id,supervisorId:fs.id,history:[],operations:{}};
   await pg.query('INSERT INTO production.jobs(id,payload,version,updated) VALUES($1,$2,1,$3)',[id,JSON.stringify(job),at]);
   const attachments=['front','rear','left','right'].map(kind=>({kind,key:`jobs/${id}/${kind}/${crypto.randomUUID()}`,name:`${kind}.jpg`}));
@@ -5000,7 +5007,7 @@ test('installer check payments require a verified job photo and keep it out of c
     measurementSurvey:{stars:5},certificate:{...certificate('Complete'),paymentMethod:'Check',paymentAmount:100,paymentReference:'001234'}};
   const submit=data=>operation(installer,{action:'report',jobId:id,version:1,data});
   assert.equal(fileType(Buffer.from('%PDF-test'),'check'),null);
-  await assert.rejects(()=>submit({...report,certificate:{...report.certificate,paymentMethod:"Finance"}}),/payment method must match/);
+  await assert.rejects(()=>submit({...report,certificate:{...report.certificate,paymentMethod:"Paid In Full",paymentReference:""}}),/valid payment method/);
   await assert.rejects(()=>submit(report),/Upload a photo of the check/);
   const withPhoto={...report,attachments:[...attachments,check]};
   await assert.rejects(()=>submit(withPhoto),/Upload the check as a photo/);
@@ -5011,6 +5018,8 @@ test('installer check payments require a verified job photo and keep it out of c
   await submit(withPhoto);
   const saved=JSON.parse((await pg.query('SELECT payload FROM production.jobs WHERE id=$1',[id])).rows[0].payload);
   assert.equal(saved.operations.report.pending,true);
+  assert.equal(saved.paymentMethod,"ACH");
+  assert.equal(saved.operations.report.certificate.paymentMethod,"Check");
   assert.ok(uploadedDocumentsForJob(saved).some(photo=>photo.key===check.key));
   const mail=(await pg.query('SELECT body FROM production.operations_email WHERE id=$1',[saved.operations.report.certificateEmailId])).rows[0];
   assert.equal(JSON.parse(mail.body).certificate.paymentReference,'001234');
@@ -5368,7 +5377,12 @@ test("ACH persists through job entry, edits, payments, certificates and approval
   assert.equal(j.paymentMethod, "ACH");
   await act(admin, "edit", { paymentMethod: "CHK" });
   assert.equal(j.paymentMethod, "CHK");
-  await assert.rejects(() => act(fs, "edit", { paymentMethod: "ACH" }), /payment method/i);
+  await assert.rejects(() => act(fs, "edit", { paymentMethod: "ACH", amount: 0 }), /protected job amounts/i);
+  await act(fs, "edit", { paymentMethod: "ACH" });
+  assert.equal(j.paymentMethod, "ACH");
+  assert.equal(j.amount, 100);
+  assert.match(j.history[0].text, /Payment method changed from CHK to ACH/);
+  await act(fs, "edit", { paymentMethod: "CC" });
   await act(pa, "edit", { paymentMethod: "ACH" });
   assert.equal(j.paymentMethod, "ACH");
   assert.equal(j.amount, 100);
@@ -5386,5 +5400,46 @@ test("ACH persists through job entry, edits, payments, certificates and approval
     const summary = laborPaymentSummary({ operations: { report: { certificate: record } } });
     assert.equal(summary.method, "ACH");
     assert.equal(summary.checkNumber, "");
+  }
+});
+
+test("certificate payment overrides persist independently of job defaults on both results", async () => {
+  const { laborPaymentSummary } = await vite.ssrLoadModule("/lib/labor-approval.ts");
+  const { certificateInputSchema } = await vite.ssrLoadModule("/lib/job-certificate.ts");
+  for (const status of ["Complete", "Incomplete"]) {
+    const id = crypto.randomUUID();
+    const job = { id, number: "METHOD-" + status, customer: "Test Customer", address: "1 Main St",
+      stage: "Production", amount: 100, paymentMethod: "CHK", installerId: installer.id,
+      supervisorId: fs.id, history: [], operations: {} };
+    await pg.query("INSERT INTO production.jobs(id,payload,version,updated) VALUES($1,$2,1,$3)",
+      [id, JSON.stringify(job), new Date().toISOString()]);
+    const method = status === "Complete" ? "ACH" : "Credit Card";
+    const signed = { ...certificate(status), paymentAmount: 75, paymentMethod: method,
+      cardLastFour: method === "Credit Card" ? "1234" : "" };
+    assert.equal(certificateInputSchema.safeParse({ ...signed, paymentReference: "003" }).success, false);
+    assert.equal(certificateInputSchema.safeParse({ ...signed, paymentMethod: "" }).success, false);
+    assert.equal(certificateInputSchema.safeParse({ ...signed, paymentMethod: "invalid" }).success, false);
+    const data = { id: crypto.randomUUID(), status, installed: today, notes: "", reason: "Damaged sash",
+      certificate: signed, measurementSurvey: { stars: 5 } };
+    const draft = await saveReportDraft(installer, { jobId: id, data, certificateOnly: true });
+    assert.equal(draft.draft.certificate.paymentMethod, method);
+    const attachments = [];
+    for (const kind of requiredReportKinds(status)) {
+      const key = "jobs/" + id + "/" + kind + "/" + crypto.randomUUID();
+      const name = kind + ".jpg";
+      await pg.query("INSERT INTO production.attachment_uploads(key,staging_key,job_id,kind,member_id,name,expires,status,sha256) VALUES($1,$1,$2,$3,$4,$5,0,'ready',$1)",
+        [key,id,kind,installer.id,name]);
+      attachments.push({ kind, key, name });
+    }
+    await operation(installer, { action: "report", jobId: id, version: draft.version, data: { ...data, attachments } });
+    const saved = JSON.parse((await pg.query("SELECT payload FROM production.jobs WHERE id=$1", [id])).rows[0].payload);
+    assert.equal(saved.paymentMethod, "CHK");
+    assert.equal(saved.amount, 100);
+    assert.equal(saved.operations.report.certificate.paymentMethod, method);
+    assert.equal(saved.operations.report.certificate.cardLastFour, signed.cardLastFour);
+    assert.equal(laborPaymentSummary(saved).method, method === "Credit Card" ? "CC" : "ACH");
+    const mail = (await pg.query("SELECT body FROM production.operations_email WHERE id=$1",
+      [saved.operations.report.certificateEmailId])).rows[0];
+    assert.equal(JSON.parse(mail.body).certificate.paymentMethod, method);
   }
 });

@@ -4,7 +4,7 @@ import {createHash,randomBytes} from 'node:crypto';
 import {database} from '@/db/raw';
 import {ApiError,canSeeJob,type Member} from './access';
 import {drawnSignature} from './account-profile';
-import {certificateSnapshot,certificateInputSchema,certificateEmailHtml} from './job-certificate';
+import {certificateSnapshot,certificateInputSchema,certificateEmailHtml,validCertificateMethod} from './job-certificate';
 import {jobCertificatePdfBase64} from './job-certificate-pdf';
 import {deliverOperationEmail} from './operations-store';
 import {z} from 'zod';
@@ -50,8 +50,9 @@ export async function signCertificate(token:string,input:any){
  await db.transaction(async tx=>{
  const row=await tx.prepare('SELECT payload FROM production.operations_config WHERE id=? FOR UPDATE').bind(id).first(),link=row?decode(row.payload):null;assertUsable(link);
  const {job:j,method}=await signingJob(tx,link.jobId,true);
- if((input.paymentMethod ?? '')!==method)throw new ApiError(409,'The payment method on the job has changed. Refresh the certificate and try again.');
- const v=certificateInputSchema.parse({...input,paymentMethod:method,type:link.type,customerEmail:link.email,completedWindows:link.completedWindows,installerSignatureDataUrl:link.installerSignatureDataUrl});
+ if((input.originalPaymentMethod ?? input.paymentMethod ?? '')!==method)throw new ApiError(409,'The payment method on the job has changed. Refresh the certificate and try again.');
+ const v=certificateInputSchema.parse({...input,type:link.type,customerEmail:link.email,completedWindows:link.completedWindows,installerSignatureDataUrl:link.installerSignatureDataUrl});
+ if(!validCertificateMethod(v.paymentMethod,method))throw new ApiError(400,'Select a valid payment method on the certificate.');
  const balance=j.amount;
  if(balance!=null&&v.paymentAmount>balance)throw new ApiError(400,'Amount paid cannot exceed the current balance. Refresh to see the updated balance.');
  const certificate={...certificateSnapshot({...link.snapshot,amount:balance},link.signer,v,link.member,at),signedByStaff:true},pdfBase64=await jobCertificatePdfBase64(certificate);

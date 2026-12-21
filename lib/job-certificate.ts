@@ -23,6 +23,15 @@ export const incompleteInstallationApology = "We're sorry we couldn't complete y
 
 export const incompletePaymentTerms = "In the event of any uncompleted work, customer agrees to withhold no more than ten percent (10%) of the balance owed, until work is completed, Inspection by building officials, if required shall not be a reason for withholding payment. This was signed and agreed to in the original contract. See Terms And Conditions paragraph 5.";
 
+export const certificatePaymentOptions = [
+  "Check", "Credit Card", "ACH", "Finance", "Aqua Financing", "Purchase Order",
+] as const;
+
+// Keep historical labels on existing jobs without offering them as new payment types.
+export function validCertificateMethod(method: string, jobMethod: string) {
+  return method === jobMethod || method === "" || certificatePaymentOptions.some(option => option === method);
+}
+
 export const certificateInputSchema = z
   .object({
     type: z.enum(["Complete", "Incomplete", "Service"]),
@@ -43,7 +52,7 @@ export const certificateInputSchema = z
       .multipleOf(0.01)
       .default(0),
     paymentMethod: z
-      .enum(["", "Paid In Full", "Check", "Credit Card", "ACH", "Finance", "Aqua Financing", "Purchase Order", "Other"])
+      .enum(["", "Paid In Full", ...certificatePaymentOptions, "Other"])
       .default(""),
     paymentReference: z.string().trim().max(150).default(""),
     cardLastFour: z
@@ -93,8 +102,12 @@ export const certificateInputSchema = z
       ctx.addIssue({
         code: "custom",
         path: ["paymentMethod"],
-        message: "Ask the office to save the payment method on the job before acknowledging payment.",
+        message: "Select a payment method for the amount paid today.",
       });
+    if (v.paymentReference && v.paymentMethod !== "Check")
+      ctx.addIssue({code:"custom",path:["paymentReference"],message:"A check number applies only to check payments."});
+    if (v.cardLastFour && v.paymentMethod !== "Credit Card")
+      ctx.addIssue({code:"custom",path:["cardLastFour"],message:"Card digits apply only to credit card payments."});
     if (v.cardOnFile && v.paymentMethod !== "Credit Card")
       ctx.addIssue({code:"custom",path:["cardOnFile"],message:"On File applies only to credit card payments."});
     if (v.paymentMethod === "Credit Card" && v.paymentAmount > 0 && !v.cardLastFour && !v.cardOnFile)

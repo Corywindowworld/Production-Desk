@@ -27,7 +27,7 @@ import { jobPhotoKinds } from "@/lib/job-photo-access";
 import { linkedAccountValues } from "@/lib/linked-account";
 import { MapDashboard } from "./location/map-dashboard";
 import { TripShare } from "./location/trip-share";
-import { displayedJobStatus, isPurchaseOrder } from "@/lib/payment-status";
+import { canChangeJobPaymentMethod, displayedJobStatus, isPurchaseOrder } from "@/lib/payment-status";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { printSchedule } from "@/lib/print-schedule";
 import { displayDate, displayBonusDate } from "@/lib/display-date";
@@ -1921,6 +1921,7 @@ function CustomerForm({
   team,
   onSave,
   admin = false,
+  canEditPaymentMethod = admin,
   departments = [],
   salesReps = [],
   cities = [],
@@ -2047,7 +2048,7 @@ function CustomerForm({
           values.installed = "";
           values.incompleteSince = "";
         } else values.number = j.number;
-        if (j && !admin) delete values.paymentMethod;
+        if (j && !canEditPaymentMethod) delete values.paymentMethod;
         if (serviceJob && !j) values.amount = 0;
         if (scheduleNow)
           values.scheduleWork = {
@@ -2310,7 +2311,7 @@ function CustomerForm({
           max="999"
         />
       )}
-      {!j || admin ? (
+      {!j || canEditPaymentMethod ? (
         <Select
           label="Payment method"
           name="paymentMethod"
@@ -2320,8 +2321,7 @@ function CustomerForm({
         />
       ) : (
         <p>
-          Payment method: {j.paymentMethod || "Not recorded"} · Admin or
-          Production Assistant may change this.
+          Payment method: {j.paymentMethod || "Not recorded"} · An Administrator, Field Supervisor or Production Assistant may change this.
         </p>
       )}
       <p>Field Supervisor is assigned through the installer profile.</p>
@@ -3233,6 +3233,7 @@ function JobFile({ j, data, change, clickAction, saving, onOpen, reload }: any) 
             j={j}
             team={team}
             admin={["admin", "production_assistant"].includes(me.role)}
+            canEditPaymentMethod={canChangeJobPaymentMethod(me.role)}
             onSave={async (v: any) => {
               await save("edit", v);
               setEditing(false);

@@ -1,5 +1,6 @@
 "use client";
 import {certificatePaymentMethod} from "@/lib/payment-status";
+import { CertificatePaymentMethod } from "./certificate-payment-method";
 import { useEffect, useState } from "react";
 import { SignaturePad } from "./signature-pad";
 import { certificateQuestionsForType, incompleteInstallationApology, incompletePaymentTerms } from "@/lib/job-certificate";
@@ -144,7 +145,8 @@ export function JobCertificateForm({ j, type, profile, initialValue, onChange, o
     [installerSignature, setInstallerSignature] = useState(
       initial?.installerSignatureDataUrl || profile?.savedDrawnSignature || "",
     );
-  const paymentMethod = service ? "" : certificatePaymentMethod(j);
+  const jobMethod = service ? "" : certificatePaymentMethod(j);
+  const [paymentMethod, setPaymentMethod] = useState<string>(initial?.paymentMethod ?? jobMethod);
   const defaultPayment = !service && balance !== null && balance >= 0 ? String(balance) : "";
   const [paymentInput, setPaymentAmount] = useState(String(initial?.paymentAmount ?? defaultPayment)),
     [email, setEmail] = useState(initial?.customerEmail || j.customerEmail || ""),
@@ -185,8 +187,8 @@ export function JobCertificateForm({ j, type, profile, initialValue, onChange, o
     setPaymentAmount(String(saved?.paymentAmount ?? defaultPayment));
     setCompletedWindows(saved?.completedWindows || "");
     setExplanation(saved?.explanation || "");
-    const methodMatches = service || saved?.paymentMethod === paymentMethod;
-    setCustomerSignature(methodMatches ? saved?.customerSignatureDataUrl || "" : "");
+    setPaymentMethod(saved?.paymentMethod ?? jobMethod);
+    setCustomerSignature(saved?.customerSignatureDataUrl || "");
     setInstallerSignature(saved?.installerSignatureDataUrl || profile?.savedDrawnSignature || "");
     setEmail(saved?.customerEmail || j.customerEmail || "");
     setHomeownerName(saved?.homeownerName || j.customer || "");
@@ -195,11 +197,11 @@ export function JobCertificateForm({ j, type, profile, initialValue, onChange, o
     setCardLastFour(saved?.cardLastFour || "");
     setCardOnFile(!!saved?.cardOnFile);
     setPaymentDifferenceReason(saved?.paymentDifferenceReason || "");
-    setConfirmed(methodMatches && !!saved?.confirmed);
+    setConfirmed(!!saved?.confirmed);
     setComplete(false);
     setOpen(false);
     onChange?.(null);
-  }, [type, paymentMethod]);
+  }, [type, j.id, jobMethod]);
   useEffect(() => {
     onChange?.(snapshot());
   }, [
@@ -234,7 +236,7 @@ export function JobCertificateForm({ j, type, profile, initialValue, onChange, o
     if (answers.includes(false) && !explanation.trim())
       return setError("Please explain each No answer.");
     if (paymentAmount > 0 && !paymentMethod)
-      return setError("Ask the office to save the payment method on the job before acknowledging payment.");
+      return setError("Select a payment method for the amount paid today.");
     if (paymentAmount > 0 && paymentMethod === "Credit Card" && !cardOnFile && !/^\d{4}$/.test(cardLastFour))
       return setError("Enter only the last four digits of the card.");
     if (!customerSignature)
@@ -490,10 +492,21 @@ export function JobCertificateForm({ j, type, profile, initialValue, onChange, o
                         />
                       </span>
                     </label>
-                    <label>
-                      Payment method
-                      <input readOnly value={paymentMethod || "Not recorded"} />
-                    </label>
+                    <CertificatePaymentMethod
+                      value={paymentMethod}
+                      required={paymentAmount > 0}
+                      disabled={savingDraft}
+                      onChange={method => {
+                        setPaymentMethod(method);
+                        setPaymentReference("");
+                        setCardLastFour("");
+                        setCardOnFile(false);
+                        setConfirmed(false);
+                        setCustomerSignature("");
+                        setInstallerSignature(profile?.savedDrawnSignature || "");
+                        setError("");
+                      }}
+                    />
                   </div>
                   {paymentMethod === "Check" && <label>Check number<input value={paymentReference} maxLength={150} onChange={e=>setPaymentReference(e.target.value)} /></label>}
                   {paymentMethod === "Credit Card" && (

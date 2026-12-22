@@ -1227,3 +1227,80 @@ html:is(
 .bonus-planner td small { display: block; }
 .bonus-planner-controls { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; }
 .bonus-planner input[type=checkbox] { width: 20px; height: 20px; }
+
+/* Drag, touch and keyboard rescheduling on the installation calendar. */
+.live-operations .schedule-day-strip {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: clamp(3px, 1vw, 9px);
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  background: #fff;
+  padding: 8px 0;
+}
+.schedule-day-strip button {
+  display: grid;
+  gap: 2px;
+  justify-items: center;
+  border: 1px solid #d3dee9;
+  border-radius: 9px;
+  background: #f7fafc;
+  padding: 8px 0;
+  color: #234660;
+  font-size: clamp(10px, 2.5vw, 14px);
+}
+.schedule-day-strip button[aria-pressed=true] {
+  background: #143653;
+  border-color: #143653;
+  color: white;
+}
+.live-operations .schedule-job-open[draggable=true] {
+  cursor: grab;
+  overflow-wrap: anywhere;
+  user-select: none;
+}
+.live-operations .op-calendar-day .schedule-move-grip {
+  display: inline-flex;
+  justify-self: start;
+  align-items: center;
+  gap: 2px;
+  border: 1px solid #d5e2eb;
+  background: #f2f7fb;
+  color: #184d73;
+  font-size: 12px;
+  font-weight: 650;
+  line-height: 1;
+  min-height: 28px;
+  padding: 4px 8px 4px 3px;
+  margin: 0 0 3px;
+  border-radius: 7px;
+  cursor: grab;
+  user-select: none;
+  touch-action: none;
+  -webkit-touch-callout: none;
+}
+.live-operations .schedule-move-grip:hover { background: #dfedfb; }
+.live-operations [data-move-date][data-drop-active] {
+  outline: 3px solid #1670d0;
+  outline-offset: -3px;
+  background: #deefff !important;
+  color: #12375d;
+}
+.schedule-move-dialog { max-width: min(420px, calc(100vw - 24px)); max-height: 95dvh; overflow: auto; }
+.schedule-move-summary { display: grid; gap: 4px; padding: 12px; background: #eef5fb; color: #173b59; border-radius: 10px; font-size: 14px; }
+.schedule-move-dialog form, .schedule-move-dialog form label { display: grid; gap: 12px; }
+.schedule-move-dialog form label { gap: 5px; font-size: 14px; font-weight: 650; }
+.schedule-move-dialog form input { width: 100%; min-width: 0; padding: 10px; font-size: 16px; border: 1px solid #abc0d2; border-radius: 8px; }
+.schedule-move-dialog form > div { display: flex; gap: 10px; justify-content: end; }
+.schedule-move-dialog form button { padding: 10px 16px; border-radius: 9px; font-weight: 650; }
+.schedule-move-dialog form button[type=submit] { color: white; background: #124775; }
+.schedule-move-dialog form button:disabled { opacity: 0.5; cursor: default; }
+.schedule-move-dialog form [role=alert] { color: #9e2925; background: #fff1ee; border-radius: 9px; padding: 10px; }
+.schedule-move-notice { padding: 10px; border-radius: 9px; background: #ebf8f2; color: #10583c; font-weight: 600; }
+@media (pointer: coarse) {
+  .live-operations .op-calendar-day .schedule-move-grip { min-height: 40px; padding-right: 12px; }
+}
+@media print {
+  .schedule-day-strip, .schedule-move-grip, .schedule-move-notice { display: none !important; }
+}

@@ -5443,3 +5443,74 @@ test("certificate payment overrides persist independently of job defaults on bot
     assert.equal(JSON.parse(mail.body).certificate.paymentMethod, method);
   }
 });
+
+test("moving a calendar appointment keeps workdays, assignment and unrelated visits", async () => {
+  const { installAppointments, movedInstallEnd } = await vite.ssrLoadModule("/lib/install-calendar.ts");
+  assert.equal(movedInstallEnd("2027-01-07","2027-01-08","2027-01-08"),"2027-01-11");
+  assert.equal(movedInstallEnd("2027-01-07","2027-01-08","2027-01-09"),null);
+  assert.equal(movedInstallEnd("2027-01-07","2027-01-07","2027-01-09"),"2027-01-09");
+  assert.equal(movedInstallEnd("2027-01-08","2027-01-18","2027-01-04"),"2027-01-12");
+  const id = crypto.randomUUID();
+  const extra = { workType:"Completion", install:"2027-01-20", installEnd:"2027-01-20",
+    crew:installer.name, installerId:installer.id, stopNumber:3, scheduleInstructions:"Adjust sash", installPeriod:"PM" };
+  const job = {id, number:"CAL-MOVE", customer:"Move test", stage:"Received", noPermitRequired:true,
+    install:"2027-01-04", installEnd:"2027-01-05", installerId:installer.id, supervisorId:fs.id,
+    crew:installer.name, installTime:"10:00", installPeriod:"AM", stopNumber:2, scheduleInstructions:"Use gate",
+    operations:{additionalInstallations:[extra], routing:{
+      "2027-01-04":{installation:{stop:4},other:{stop:5}},
+      "2027-01-05":{installation:{stop:2}},
+      "2027-01-20":{installation:{stop:6}},
+    }},history:[]};
+  await pg.query("INSERT INTO production.jobs(id,payload,version,updated) VALUES($1,$2,1,$3)",[id,JSON.stringify(job),today]);
+  const read = async () => JSON.parse((await pg.query("SELECT payload FROM production.jobs WHERE id=$1",[id])).rows[0].payload);
+  const move = (who, from, date, version=1) => operation(who,{action:"moveSchedule",jobId:id,version,data:{from,date}});
+  await assert.rejects(()=>move(installer,job.install,"2027-01-08"),/permission|access/i);
+  await assert.rejects(()=>move({...fs,can_edit_jobs:0},job.install,"2027-01-08"),/permission/i);
+  await assert.rejects(()=>move(pa,"2027-01-03","2027-01-08"),/no longer exists/);
+  await assert.rejects(()=>move(pa,job.install,"2027-01-09"),/weekday/);
+  await assert.rejects(()=>move(pa,job.install,"2027-01-19"),/overlap/);
+  await assert.rejects(()=>move(pa,job.install,job.install),/different date/);
+  await assert.rejects(()=>move(pa,job.install,"2027-02-31"));
+  const off = "day-off:"+installer.id+":2027-01-11";
+  await pg.query("INSERT INTO production.operations_config(id,payload,updated_by,updated) VALUES($1,$2,$3,$4)",
+    [off,JSON.stringify({installerId:installer.id,date:"2027-01-11"}),admin.id,today]);
+  await assert.rejects(()=>move(fs,job.install,"2027-01-08"),/NOT WORKING/);
+  await pg.query("DELETE FROM production.operations_config WHERE id=$1",[off]);
+  assert.equal((await read()).install,job.install);
+  await move(fs,job.install,"2027-01-08");
+  const moved = await read();
+  assert.deepEqual(installAppointments(moved,["2027-01-04","2027-01-05","2027-01-08","2027-01-09","2027-01-10","2027-01-11"]).map(v=>v.date),
+    ["2027-01-08","2027-01-11"]);
+  for(const key of ["stage","installerId","supervisorId","crew","stopNumber","installTime","installPeriod","scheduleInstructions"]){
+    assert.equal(moved[key],job[key]);
+  }
+  assert.equal(moved.operations.routing[job.install].installation,undefined);
+  assert.equal(moved.operations.routing[job.install].other.stop,5);
+  assert.equal(moved.operations.routing[extra.install].installation.stop,6);
+  assert.deepEqual(moved.operations.additionalInstallations,[extra]);
+  assert.match(moved.history[0].text,/01\/04\/2027.*01\/08\/2027.*01\/11\/2027/);
+  await assert.rejects(()=>move(pa,extra.install,"2027-01-21"),/job changed/i);
+  await move(pa,extra.install,"2027-01-21",2);
+  const second = await read();
+  assert.equal(second.install,moved.install);
+  assert.deepEqual(second.operations.additionalInstallations,[{...extra,install:"2027-01-21",installEnd:"2027-01-21"}]);
+});
+
+test("calendar service moves keep request dates in sync and leave finished installations alone", async () => {
+  const id=crypto.randomUUID(), serviceId=crypto.randomUUID(), from="2027-02-01", date="2027-02-02";
+  const service={id:serviceId,date:from,period:"PM",installerId:installer.id,crew:installer.name,details:"Fix lock"};
+  const job={id,number:"CAL-SVC",stage:"SVC",install:"2026-09-01",scheduleCompletedOn:"2026-09-01",
+    noPermitRequired:true,history:[],operations:{services:[service,{...service,id:"second"}],
+      requests:[{id:serviceId,serviceDate:from}],routing:{[from]:{[serviceId]:{stop:4},second:{stop:6}}}}};
+  await pg.query("INSERT INTO production.jobs(id,payload,version,updated) VALUES($1,$2,1,$3)",[id,JSON.stringify(job),today]);
+  const move=data=>operation(pa,{action:"moveSchedule",jobId:id,version:1,data});
+  await assert.rejects(()=>move({from:job.install,date}),/completed/i);
+  await assert.rejects(()=>move({from,date,serviceId:"missing"}),/no longer exists/);
+  await move({from,date,serviceId});
+  const saved=JSON.parse((await pg.query("SELECT payload FROM production.jobs WHERE id=$1",[id])).rows[0].payload);
+  assert.equal(saved.stage,job.stage);
+  assert.equal(saved.install,job.install);
+  assert.deepEqual(saved.operations.services,[{...service,date},job.operations.services[1]]);
+  assert.equal(saved.operations.requests[0].serviceDate,date);
+  assert.deepEqual(saved.operations.routing[from],{second:{stop:6}});
+});

@@ -3,6 +3,7 @@ import {dismissApprovedReport} from './approval-paperwork';
 import {bulkClearApprovals} from './bulk-clear-approvals';
 import {bonusClosingDay} from './bonus-closing';
 import {currentSurveysSQL} from './survey-records';
+import {displayDate} from "./display-date";
 import {resetJobSchedule} from "./schedule-reset";
 import {salesResultEmail} from "./sales-result-email";
 import { allowedCityChoice, cityDropdownChoices } from "./dropdown-cleanup";
@@ -16,6 +17,7 @@ import { linkedAccountValues, linkedPermitFields, linkedPermitValues, preferredL
 import { canChangeJobPaymentMethod, certificatePaymentMethod, isPurchaseOrder, resolvedPaymentMethod } from "./payment-status";
 import {
   remainingWorkdays,
+  movedInstallEnd,
   hourLabel,
   installAppointments,
 } from "./install-calendar";
@@ -40,6 +42,7 @@ import {
   requestSchema,
   surveySchema,
   configSchema,
+  date as scheduleDate,
   optionalDate,
   localDay,
   aging,
@@ -1330,6 +1333,10 @@ export async function operation(m: Member, input: any) {
         409,
       );
     };
+    const checkOverlap = (others: any[], start: string, end: string) => {
+      assert(!others.some(visit => start <= (visit.installEnd || visit.install) && end >= visit.install),
+        "These dates overlap another appointment for this job.", 400);
+    };
     const confirmSchedule = async (s: any) => {
       const additional = o.additionalInstallations || [];
       const replaceIndex = s.replaceDate ? additional.findIndex((visit:any)=>visit.install===s.replaceDate) : -1;
@@ -1341,7 +1348,7 @@ export async function operation(m: Member, input: any) {
         assert(j.install, "Schedule the original installation before adding another date.", 400);
       }
       const otherVisits = [...(secondary && j.install ? [j] : []), ...additional.filter((_:any,index:number)=>index!==replaceIndex)];
-      assert(!otherVisits.some((visit:any)=>s.date<=(visit.installEnd||visit.install)&&end>=visit.install), "These dates overlap another appointment for this job.", 400);
+      checkOverlap(otherVisits, s.date, end);
       if (secondary) {
         const crew = s.installerId ? await installer(s.installerId) : null;
         if (crew) await checkAvailability(crew.id,s.date,end);
@@ -1412,9 +1419,7 @@ export async function operation(m: Member, input: any) {
         hasJobEditPermission(m),
         "Your account needs job editing permission.",
       );
-    const scheduleJob = async (payload: any) => {
-      edit();
-      const s = parse(scheduleSchema, payload);
+    const validateSchedule = async (s: { installerId?: string; date: string; endDate?: string }) => {
       if (s.installerId) {
         const schedulingCrew = await tx
           .prepare(
@@ -1458,6 +1463,11 @@ export async function operation(m: Member, input: any) {
         "Mark No Permit Required, or enter Permit Received and a permit number before scheduling.",
         400,
       );
+    };
+    const scheduleJob = async (payload: any) => {
+      edit();
+      const s = parse(scheduleSchema, payload);
+      await validateSchedule(s);
       for (const a of s.salesPhotos || []) {
         const file = await tx
           .prepare(
@@ -1734,6 +1744,51 @@ export async function operation(m: Member, input: any) {
         j.instructions = instructions;
       }
       history = serviceId ? "Service appointment instructions updated from schedule." : "Job instructions updated from schedule.";
+    } else if (action === "moveSchedule") {
+      edit();
+      // Resolve the original appointment from the locked job. The calendar only supplies dates.
+      const { from, date, serviceId } = parse(z.object({
+        from: scheduleDate, date: scheduleDate, serviceId: z.string().min(1).optional(),
+      }).strict(), input.data);
+      assert(from !== date, "Select a different date.", 400);
+      const installations = [j, ...(o.additionalInstallations || [])].filter(v => v.install);
+      const visit = serviceId
+        ? (o.services || []).find((v: any) => v.id === serviceId && v.date === from)
+        : installations.find(v => v.install === from);
+      assert(visit, "That appointment no longer exists. Refresh and try again.", 409);
+      const crewId = visit.installerId ?? j.installerId ?? "";
+      let end = date;
+      if (serviceId) {
+        assert(crewId, "Assign an installer to the service appointment first.", 400);
+        await installer(crewId);
+        await checkAvailability(crewId, date);
+        visit.date = date;
+        for (const request of o.requests || []) {
+          if (request.id === serviceId) request.serviceDate = date;
+        }
+        if (o.routing?.[from]) delete o.routing[from][serviceId];
+      } else {
+        assert(!visit.scheduleCompletedOn, "Completed appointments cannot be moved.", 409);
+        const newEnd = movedInstallEnd(from, visit.installEnd, date);
+        if (!newEnd) throw new ApiError(400, "Choose a weekday to start a multi-day job.");
+        end = newEnd;
+        await validateSchedule({ installerId: crewId, date, endDate: end });
+        checkOverlap(installations.filter(v => v !== visit), date, end);
+        if (crewId) {
+          await installer(crewId);
+          await checkAvailability(crewId, date, end);
+        }
+        // Only the moved visit loses its old route positions.
+        for (const key of Object.keys(o.routing || {})) {
+          if (key >= from && key <= (visit.installEnd || from)) delete o.routing[key].installation;
+        }
+        visit.install = date;
+        visit.installEnd = end;
+      }
+      const kind = serviceId ? "Service" : visit.workType === "Completion" ? "Completion" : "Installation";
+      history = kind + " moved from " + displayDate(from) + " to " + displayDate(date)
+        + (end !== date ? " through " + displayDate(end) : "") + ".";
+      if (crewId && end >= today) await alert(crewId, "Job #" + j.number + ": " + history);
     } else if (action === "editServiceSchedule") {
       edit();
       const v=parse(z.object({

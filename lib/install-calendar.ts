@@ -6,6 +6,18 @@ export function remainingWorkdays(day:string,end:string){
  for(let n=full*7;n<=days;n++)if(isWorkday(addDays(day,n)))total++;
  return total;
 }
+// The drop date is the new start. Multi-day visits keep their working-day count.
+export function movedInstallEnd(start: string, end: string, destination: string) {
+  if (!end || end <= start) return destination;
+  if (!isWorkday(destination)) return null;
+  const offset = remainingWorkdays(start, end) - 1;
+  if (offset < 0) return null;
+  const weekday = new Date(destination + "T12:00Z").getUTCDay();
+  const weekends = Math.floor((weekday - 1 + offset) / 5);
+  const result = addDays(destination, offset + 2 * weekends);
+  return result >= destination ? result : null;
+}
+
 export function installAppointments(j:any,dates:string[]){
  return [j,...(j.operations?.additionalInstallations||[]).map((visit:any)=>({...j,...visit,...(visit.workType==="Completion"?{scheduleCompletedOn:visit.scheduleCompletedOn||""}:{})}))].flatMap(visit=>installationDays(visit,dates));
 }

@@ -29,6 +29,7 @@ import { MapDashboard } from "./location/map-dashboard";
 import { TripShare } from "./location/trip-share";
 import { canChangeJobPaymentMethod, displayedJobStatus, isPurchaseOrder } from "@/lib/payment-status";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useScheduleMove } from "./schedule-move";
 import { printSchedule } from "@/lib/print-schedule";
 import { displayDate, displayBonusDate } from "@/lib/display-date";
 import {
@@ -738,6 +739,7 @@ export default function LiveOperations() {
                   : undefined
               }
               saveCrewColors={(colors: any) => change("crewColors", colors)}
+              saveMove={data.canEdit && !installer ? (move: any, job: any) => change("moveSchedule", move, job) : undefined}
               saveInstructions={data.canEdit && !installer ? (job: any, instructions: string) =>
                 change("editScheduleInstructions", { instructions, serviceId: job.serviceId, installationDate: job.instructionInstallationDate }, job) : undefined}
               installer={installer}
@@ -1166,6 +1168,7 @@ function Calendar({
   crewColors = emptyCrewColors,
   saveCrewColors,
   saveInstructions,
+  saveMove,
   installer,
   today,
   onOpen,
@@ -1183,6 +1186,7 @@ function Calendar({
     [crewColors],
   );
   const dates = datesFor(day, overview ? "Day" : view);
+  const move = useScheduleMove({ save: saveMove, daysOff, day, setDay, dates });
   const appointments = jobs.flatMap((j: any) => [
     ...installAppointments(j, dates).map((a: any) => ({
       ...a,
@@ -1334,8 +1338,7 @@ function Calendar({
       {!installer && !overview && (
         <>
           <p className="op-muted">
-            Open any job file → Schedule Work to assign an installer and future
-            date.
+            {saveMove ? "Drag a job onto a date or select Move to choose another day." : "Open a job file to view appointment details."}
           </p>
           <details className="live-crew-colors">
             <summary>Crew calendar colors</summary>
@@ -1367,13 +1370,14 @@ function Calendar({
           </details>
         </>
       )}
+      {move.controls}
       <div
         className={
           "op-calendar-grid " + (view === "Day" ? "" : view.toLowerCase())
         }
       >
         {dates.map((d) => (
-          <section className="op-calendar-day" key={d}>
+          <section className="op-calendar-day" key={d} {...move.target(d)}>
             <header>
               <strong>
                 {new Intl.DateTimeFormat("en-US", {
@@ -1423,10 +1427,11 @@ function Calendar({
                     "--crew-color": colors[j.installerId] || "#2879c8",
                   } as React.CSSProperties}
                 >
-                  <button type="button" className="schedule-job-open" onClick={() => onOpen(j.id)}>
+                  {move.handle(j)}
+                  <button type="button" className="schedule-job-open" {...move.dragProps(j)} onClick={() => onOpen(j.id)}>
                   <b>
                     {j.time ? hourLabel(j.time) : j.period} ·{" "}
-                    {j.workType === "Completion" ? `Completion ? Stop ${j.stop || 1}` : j.service ? "Service" : `Stop ${j.stop || 1}`} · {j.crew}
+                    {j.workType === "Completion" ? `Completion · Stop ${j.stop || 1}` : j.service ? "Service" : `Stop ${j.stop || 1}`} · {j.crew}
                   </b>
                   <span>{j.customer} · CID #{j.number}</span>
                   {j.city && <small>{j.city}</small>}
@@ -1439,7 +1444,7 @@ function Calendar({
                   <span className="op-badge">
                     {labels[displayedJobStatus(j)] || displayedJobStatus(j)}
                   </span>
-                  {installer && j.multi && !j.service && (
+                  {(installer || saveMove) && j.multi && !j.serviceId && (
                     <strong className="op-multi-day">
                       MULTI-DAY ({j.daysLeft})
                     </strong>

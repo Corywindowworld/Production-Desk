@@ -1,9 +1,10 @@
 import {PDFDocument} from 'pdf-lib';
 import {z} from 'zod';
 import {actor, apiError, ApiError, jobFor, sameOrigin} from '@/lib/access';
-import {approvedLaborToClear, laborMatchesReport} from '@/lib/approval-paperwork';
+import {approvedLaborToClear, approvedReordersToPrint, laborMatchesReport} from '@/lib/approval-paperwork';
 import {paperworkPdf} from '@/lib/completion-batch-pdf';
 import {jobCertificatePdf} from '@/lib/job-certificate-pdf';
+import {reorderFormPdf} from '@/lib/reorder-form-pdf';
 import {requireLocation} from '@/lib/location-store';
 
 const selection = z.object({jobIds: z.array(z.string().uuid()).min(1).max(20)});
@@ -42,8 +43,11 @@ export async function POST(request: Request) {
     ? job.operations.leadRenovation
     : sheets.map((sheet: any) => sheet.packetJob?.operations?.leadRenovation).find((form: any) => form?.signatureDataUrl);
    if (lead?.signatureDataUrl) await append(await paperworkPdf(job, lead, 'lead'));
+   for (const reorder of approvedReordersToPrint(job)) {
+    await append(await reorderFormPdf(job, reorder));
+   }
   }
-  if (!pdf.getPageCount()) throw new ApiError(409, 'No approved certificates, labor sheets, or signed lead sheets are available for these jobs.');
+  if (!pdf.getPageCount()) throw new ApiError(409, 'These jobs have no approved certificates, labor sheets, reorder forms, or signed lead sheets to print.');
   return new Response(Buffer.from(await pdf.save()), {headers: {
    'Content-Type': 'application/pdf',
    'Content-Disposition': 'inline; filename="approval-documents.pdf"',

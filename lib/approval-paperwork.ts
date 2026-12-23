@@ -2,6 +2,16 @@ import {reportKey} from './labor';
 export const approvedLaborToClear=(j:any)=>(j.operations?.laborSheets||[]).filter((s:any)=>s.status==='Approved'&&!s.approvalDismissed);
 export const laborMatchesReport=(sheet:any,report:any)=>!!reportKey(report)&&(sheet.reportKey||reportKey(sheet.packetJob?.operations?.report))===reportKey(report);
 
+// Print the current approvals once per job, independent of the report or labor snapshots.
+export function approvedReordersToPrint(job: any) {
+  const seen = new Set<string>();
+  return (job.operations?.reorders || []).filter((form: any) => {
+    if (form?.status !== 'Approved' || form.approvalDismissed || seen.has(form.id)) return false;
+    if (form.id) seen.add(form.id);
+    return true;
+  });
+}
+
 export function dismissApprovedLabor(sheet: any, by: string, at: string) {
   sheet.approvalDismissed = true;
   sheet.approvalDismissedAt = at;

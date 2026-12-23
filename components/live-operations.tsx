@@ -6,7 +6,7 @@ import './operations-palette.css';
 import {Dialog, DialogContent, DialogHeader, DialogTitle} from './ui/dialog';
 import {LaborImport,LaborSheet} from './labor-paperwork';
 import {ApprovalPrintButtons} from './approval-print-buttons';
-import {approvedLaborToClear,laborMatchesReport,clearableJobApprovals} from '@/lib/approval-paperwork';
+import {approvedLaborToClear,approvedReordersToPrint,laborMatchesReport,clearableJobApprovals} from '@/lib/approval-paperwork';
 import {ApprovedLaborSheets} from './approved-labor-sheets';
 import {InventoryWorkspace} from './inventory-workspace';
 import {openInAppDocument} from '@/lib/in-app-print';
@@ -1602,7 +1602,10 @@ function Approvals({ jobs, reorderJobs, me, review, saving, change, onOpen, relo
   };
   const [printing, setPrinting] = useState(false);
   const selectedApprovals = Object.values(selected);
-  const jobIds = Array.from(new Set(selectedApprovals.map(item => item.jobId)));
+  const selectedIds = new Set(selectedApprovals.map(item => item.jobId));
+  const jobIds = Array.from(selectedIds);
+  const reorderCount = selectedIds.size ? reorderJobs.reduce((count:number, job:any) =>
+    selectedIds.has(job.id) ? count + approvedReordersToPrint(job).length : count, 0) : 0;
   const printDocuments = async () => {
     setPrinting(true);
     setError("");
@@ -1637,6 +1640,9 @@ function Approvals({ jobs, reorderJobs, me, review, saving, change, onOpen, relo
         <button type="button" className="live-button" disabled={!selectionCount||selectionCount>100||saving||clearing} onClick={()=>void clearSelected()}>Clear selected{selectionCount ? ` (${selectionCount})` : ''}</button>
         <button type="button" className="live-button" disabled={!jobIds.length||saving||clearing||printing} onClick={()=>addToBatch(selectedApprovals)}>Add to batching</button>
         <button type="button" className="live-button" disabled={!jobIds.length||jobIds.length>20||saving||clearing||printing} onClick={()=>void printDocuments()}>{printing ? 'Preparing documents…' : 'Print Documents'}</button>
+        {jobIds.length<=20 && reorderCount>0 && <span role="status">
+          Includes {reorderCount} approved reorder {reorderCount === 1 ? "form" : "forms"}
+        </span>}
         {jobIds.length>20 && <span>Select up to 20 jobs to print.</span>}
         {selectionCount>0 && <button type="button" className="live-button" disabled={saving||clearing} onClick={()=>setSelected({})}>Deselect all</button>}
         {selectionCount>100 && <span>Select up to 100 items at a time.</span>}
